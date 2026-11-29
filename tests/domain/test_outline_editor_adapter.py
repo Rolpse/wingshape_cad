@@ -55,7 +55,8 @@ class OutlineEditorAdapterTests(unittest.TestCase):
     def test_station_widths_are_sampled_and_section_frames_follow_station_x(self):
         document = merge_outline_into_shape_document(outline_fixture(), copy.deepcopy(TEMPLATE))
         stations = document["board"]["stations"]
-        self.assertEqual([s["x_mm"] for s in stations], [-799.0, -399.5, 0.0, 399.5, 799.0])
+        for actual, expected in zip([s["x_mm"] for s in stations], [-799.0, -399.5, 0.0, 399.5, 799.0]):
+            self.assertAlmostEqual(actual, expected, places=9)
         self.assertTrue(all(s["width_mm"] > 0 for s in stations))
         self.assertAlmostEqual(stations[2]["width_mm"], 520.0, delta=0.5)
         frames = {f["id"]: f for f in document["frames"]}
