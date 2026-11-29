@@ -7,11 +7,11 @@
 
 ## Repository checkpoint
 
-- Current `main`: `a3acc0b109b7007b6168667a5e9e98b13828d0f5`; main CI run #170 succeeded.
-- PR #11: `feature/interactive-board-outline-editor`, head `bc523233a1a224a835a701ca009d72444be1584c`; still **Draft**, open, unmerged.
-- PR #11 CI run #177 succeeded on merge commit `1b7f7b4f5670563ca827827d31a100d2fb5fe2a1`. Its log reports **83 Python tests passed** and **17 Node tests passed**. Run #173 failed only because a station-scaling test used exact float equality; the regression was changed to a 9-decimal tolerance and run #177 passed.
-- Vercel reports a success status on PR head `bc523233...`; the deployment route was not independently browser-tested in this review.
-- PR #2 Bezier model remains open and non-mergeable/diverged; PR #6 surface architecture remains Draft. Issue #3 Python/C++ ownership remains undecided. Issue #12 records the new planform-mirror persistence requirement.
+- Current `main`: `8c60ec291fa282e69cd02415c1f4269c6f84a441`; latest main CI run #178 succeeded and ran **75 Python tests**. This includes the four `tests.board.test_section_mesh` tests for closure/volume, asymmetric lofting, invalid station order and sample count.
+- PR #11: `feature/interactive-board-outline-editor`, head `dc7f9f35f64bd25732816613f2980ac8aadda6dc`; still **Draft**, open, unmerged, currently mergeable according to GitHub. It is **53 commits ahead and 4 behind** current main (diverged compare).
+- PR #11 CI run #182 succeeded on its current head: **83 Python tests passed** and **17 Node tests passed**. Run #173 previously failed due to exact floating-point comparison; the regression now uses a 9-decimal tolerance.
+- PR #11's latest correction removes invalid full-outline nose/tail boundary IDs and uses non-geometric custom end-condition markers with role/status metadata. Actual nose/tail boundary curves remain unextracted.
+- PR #2 is open, not mergeable, and diverged **25 ahead / 63 behind** current main. PR #6 is Draft, not mergeable, and diverged **4 ahead / 61 behind**. Issue #3 Python/C++ source-of-truth remains undecided. Issue #12 mirror-constraint persistence is still unimplemented.
 
 ## Verified changes in PR #11
 
@@ -61,8 +61,8 @@ PR branch changed station endpoints to 1 mm inside each planform tip: for a 1600
 
 ## Prioritized next work
 
-1. **P0 — Review PR #11 and keep it draft until semantic end-boundary handling is resolved.** Confirm the green run is on the latest head and current main; preserve the standalone editor while avoiding premature 3-D/CAM claims.
-2. **P1 — Correct adapter end-condition semantics.** Retain template end conditions with a clear warning or create separate nose/tail semantic boundaries. Add tests for curve-role identity.
+1. **P0 — Rebase PR #11 on current main, review its 4-commit delta, and keep it Draft until accepted.** Latest head CI is green, but branch divergence and pending review remain; do not claim integration.
+2. **P1 — Keep nose/tail markers non-geometric until real tip boundary curves are extracted.** The latest PR correction is accepted by tests as safe metadata semantics; actual boundary extraction and patch-consumer tests remain open.
 3. **P1 — Outline-to-mesh parity suite.** Include straight/round nose, pintail, swallow, concave/asymmetric and near-zero tip width fixtures; measure X/Y envelope and station-width interpolation error. Test the actual adapter-generated document through the loft, not only isolated station widths.
 4. **P1 — Persist mirror intent (Issue #12).** Schema 0.2, stable IDs, swapped incoming/outgoing reflected handles, atomic mirrored insert/delete, migration warnings, and asymmetric-disabled fixtures.
 5. **P1 — Tip treatment.** Replace the 1 mm inset workaround with an explicit tip/taper model; require thickness and volume validity at the nose/tail.
