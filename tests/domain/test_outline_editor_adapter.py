@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 from src.domain.outline_editor_adapter import merge_outline_into_shape_document
+from src.board.document_loft import generate_board_mesh_from_document
 from src.domain.shape_document import validate_shape_document
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -54,7 +55,7 @@ class OutlineEditorAdapterTests(unittest.TestCase):
     def test_station_widths_are_sampled_and_section_frames_follow_station_x(self):
         document = merge_outline_into_shape_document(outline_fixture(), copy.deepcopy(TEMPLATE))
         stations = document["board"]["stations"]
-        self.assertEqual([s["x_mm"] for s in stations], [-600.0, -300.0, 0.0, 300.0, 600.0])
+        self.assertEqual([s["x_mm"] for s in stations], [-799.0, -399.5, 0.0, 399.5, 799.0])
         self.assertTrue(all(s["width_mm"] > 0 for s in stations))
         self.assertAlmostEqual(stations[2]["width_mm"], 520.0, delta=0.5)
         frames = {f["id"]: f for f in document["frames"]}
@@ -62,6 +63,20 @@ class OutlineEditorAdapterTests(unittest.TestCase):
             frame = frames[station["frame_id"]]
             self.assertAlmostEqual(frame["origin_mm"][0], station["x_mm"])
             self.assertAlmostEqual(frame["origin_mm"][2], station["bottom_z_mm"])
+
+
+    def test_outline_adapter_output_feeds_closed_analytic_loft_near_full_length(self):
+        document = merge_outline_into_shape_document(outline_fixture(), copy.deepcopy(TEMPLATE))
+        mesh = generate_board_mesh_from_document(document, lateral_samples=24)
+        self.assertTrue(mesh.is_watertight)
+        self.assertGreater(mesh.signed_volume_mm3(), 0)
+        xs = [vertex[0] for vertex in mesh.vertices]
+        # The analytic section mesh is inset 1 mm from each planform tip
+        # because zero-width transverse sections are not yet supported.
+        self.assertAlmostEqual(min(xs), -799.0, places=6)
+        self.assertAlmostEqual(max(xs), 799.0, places=6)
+        self.assertLessEqual(1600.0 - (max(xs) - min(xs)), 2.0)
+        self.assertTrue(all(station["width_mm"] > 0 for station in document["board"]["stations"]))
 
     def test_rocker_and_stringer_guides_scale_to_new_length(self):
         document = merge_outline_into_shape_document(outline_fixture(), copy.deepcopy(TEMPLATE))
