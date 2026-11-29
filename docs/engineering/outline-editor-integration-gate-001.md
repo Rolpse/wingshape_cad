@@ -1,0 +1,75 @@
+# Interactive outline editor → analytic loft integration gate 001
+
+**Status:** PR-branch milestone verified by CI; integration into `main` is pending  
+**Repository:** `Rolpse/wingshape_cad`  
+**Date:** 2026-11-29  
+**Scope:** review the standalone planform editor, Shape Document adapter and the first adapter-to-loft cross-path regression. This is not surface-kernel acceptance and does not unlock CAM.
+
+## Repository checkpoint
+
+- Current `main`: `a3acc0b109b7007b6168667a5e9e98b13828d0f5`; main CI run #170 succeeded.
+- PR #11: `feature/interactive-board-outline-editor`, head `bc523233a1a224a835a701ca009d72444be1584c`; still **Draft**, open, unmerged.
+- PR #11 CI run #177 succeeded on merge commit `1b7f7b4f5670563ca827827d31a100d2fb5fe2a1`. Its log reports **83 Python tests passed** and **17 Node tests passed**. Run #173 failed only because a station-scaling test used exact float equality; the regression was changed to a 9-decimal tolerance and run #177 passed.
+- Vercel reports a success status on PR head `bc523233...`; the deployment route was not independently browser-tested in this review.
+- PR #2 Bezier model remains open and non-mergeable/diverged; PR #6 surface architecture remains Draft. Issue #3 Python/C++ ownership remains undecided. Issue #12 records the new planform-mirror persistence requirement.
+
+## Verified changes in PR #11
+
+- Standalone closed planform Bézier editor, millimetre coordinates, stable anchor IDs, two handles and Corner/Smooth/Symmetric modes.
+- Geometric planform symmetry, mirrored insertion/deletion, numeric coordinate editing, undo/redo and import/export.
+- Camera/viewBox no longer follows edited geometry; tests exercise pointer-transform stability.
+- Outline JSON → Shape Document 0.1.0 adapter maps axes, derives station widths from sampled outline intersections, scales longitudinal guide coordinates, clears derived cache and marks section/rocker values template-derived.
+- A new cross-path test now calls the existing analytic loft on adapter output and checks watertightness, positive signed volume and near-full longitudinal extent.
+
+## Integration finding and correction in PR branch
+
+The previous adapter scaled section stations to only 75% of the outline's half-length (for a 1600 mm outline, stations ended at ±600 mm). The analytic mesh therefore covered 1200 mm while the planform nominally covered 1600 mm.
+
+PR branch changed station endpoints to 1 mm inside each planform tip: for a 1600 mm outline, `x = ±799 mm`. The new cross-path regression passed on CI. This makes the analytic preview envelope 1598 mm, within 2 mm of the nominal outline length.
+
+**Remaining limitation:** zero-width section tips are not supported. The 1 mm inset is a workaround; the endpoint sections retain template-derived thickness and profiles. A closed positive-volume mesh does not prove that the 3-D shape faithfully matches the planform or is hydrodynamically/manufacturing correct. The loft still interpolates station width and analytic deck/bottom samples, not the exact planform curve.
+
+## Review findings / risks
+
+| Priority | Finding | Evidence / consequence | Required exit evidence |
+|---|---|---|---|
+| P0 | PR #11 is still Draft and not in main | Green CI is on PR merge commit, not a merged release | Review, update against current main, decide merge; preserve green CI |
+| P1 | End-condition semantics are ambiguous | Adapter assigns the same *closed planform outline curve* as both custom nose and tail boundary IDs. A full closed loop is not a nose/tail cross-section boundary; current surface recipe is empty, but a future patch consumer could misinterpret it | Keep template end conditions until true tip boundary curves exist, or create distinct semantic tip curves; add validator/test that these IDs resolve to the intended boundary roles |
+| P1 | Planform mirror intent is not persisted | Editor geometrically normalizes symmetry; Shape Document 0.1.0 stores outline anchors only. Issue #12/spec exists, runtime/schema follow-up not implemented | Versioned schema 0.2 mirror record, stable centreline/pair IDs, handle swap mapping, round-trip/migration tests |
+| P1 | Tip sections are not physically tapered | 1 mm inset and template-derived tip thickness; current mesh closes with a narrow but thick cap | Define tip station/thickness treatment; test positive volume, thickness limits and planform-vs-mesh envelope deviation on several outlines |
+| P1 | Self-intersection checks are sampled | Browser screen uses 64 samples/segment; adapter uses 96. Narrow loops/near-tangencies can evade detection | Adaptive subdivision or robust cubic/cubic intersection tests; adversarial crossing and near-tangent fixtures |
+| P1 | Mesh/outline parity is not tested | Cross-path test verifies closed volume and X envelope only; station-width sampling does not ensure the full 3-D mesh matches exact curve outline | Compare mesh planform boundary to source cubic at stations/intermediate X; report max/RMS deviation and reject unacceptable cases |
+| P1 | Curve semantics are duplicated | Browser JavaScript editor and Python Bezier prototype are separate; Issue #3 has no source-of-truth/interchange decision | Versioned neutral curve contract; cross-language round-trip and operation parity fixtures before binding UI to kernel |
+| P2 | No editable 3-D sections or controlled surface patches | Cross-section UI is a placeholder; current analytic loft is station/profile based; no B-rep, G0/G1 validation, STEP/STL export or kernel connection | Editable deck/bottom/rail section model; measured continuity/fold/validity gates; export round-trip |
+| P2 | Browser tests are not full E2E | Node test uses DOM/SVG transform harness; no real browser automation in CI | Browser-based pointer, import/export, camera, accessibility and invalid-outline test suite |
+
+## Test/acceptance ledger
+
+| ID | Gate | Status |
+|---|---|---|
+| OI-01 | mm coordinates, stable IDs, axis mapping, continuity transfer, schema validation | **Pass in PR CI** |
+| OI-02 | Width sampled from outline; station frames follow longitudinal coordinates | **Pass in PR CI** |
+| OI-03 | Rocker/stringer longitudinal guides scale to nominal length | **Pass in PR CI**; vertical values remain template-derived |
+| OI-04 | Adapter document → analytic loft: watertight, positive volume, near-full X envelope | **Pass in PR CI** on the 1600 × 520 fixture; mesh X range ±799 mm |
+| OI-05 | Mirror constraint persistence and 0.1→0.2 migration | **Open** (Issue #12) |
+| OI-06 | Exact planform/mesh parity and width interpolation error bounds | **Open** |
+| OI-07 | Adaptive/exact cubic self-intersection and near-tangency | **Open** |
+| OI-08 | Correct semantic nose/tail boundary curves | **Open** |
+| OI-09 | Real-browser E2E tests | **Open** |
+| OI-10 | Editable sections, surface continuity, kernel/export | **Open** (Issues #3, #5, #7) |
+
+## Prioritized next work
+
+1. **P0 — Review PR #11 and keep it draft until semantic end-boundary handling is resolved.** Confirm the green run is on the latest head and current main; preserve the standalone editor while avoiding premature 3-D/CAM claims.
+2. **P1 — Correct adapter end-condition semantics.** Retain template end conditions with a clear warning or create separate nose/tail semantic boundaries. Add tests for curve-role identity.
+3. **P1 — Outline-to-mesh parity suite.** Include straight/round nose, pintail, swallow, concave/asymmetric and near-zero tip width fixtures; measure X/Y envelope and station-width interpolation error. Test the actual adapter-generated document through the loft, not only isolated station widths.
+4. **P1 — Persist mirror intent (Issue #12).** Schema 0.2, stable IDs, swapped incoming/outgoing reflected handles, atomic mirrored insert/delete, migration warnings, and asymmetric-disabled fixtures.
+5. **P1 — Tip treatment.** Replace the 1 mm inset workaround with an explicit tip/taper model; require thickness and volume validity at the nose/tail.
+6. **P1 — Curve validation.** Adaptive or robust cubic intersection/near-tangency tests; keep sampled screening labelled as screening until validated.
+7. **P2 — Surface core.** Editable deck/bottom/rail sections, patch-boundary G0 and requested G1 measurement, fold/self-intersection checks, reproducible mesh/B-rep validity.
+8. **P2 — Export gate.** Only after geometry validation, define mesh chordal/angular error, STEP/STL round-trip and 1:1 template tests.
+9. **Later — CAM/CNC.** Blank stock, tool/holder, toolpaths, postprocessor, machine envelope, collision and rest-material checks remain blocked by reliable validated surface geometry. CFD/hydro/scan-to-CAD validation follows later.
+
+## Completion statement
+
+This checkpoint records verified PR CI and source review only. No local test run, 3-D kernel, CAM output, STEP/STL output, manufacturing validation or CFD work is claimed. The PR branch contains the cross-path regression; `main` has not yet integrated it.
