@@ -231,3 +231,11 @@ Domain acceptance addition: **DM-015** — anchor deletion report and acceptance
 - PR #2 head: `d088ccc86c60f23f6dbf96e928086508d412ff4c`; CI run #79 passed 48 tests. The corrected combined RMS denominator is present on that branch, but PR #2 is still open and reports non-mergeable/diverged from main (compare: 25 commits ahead, 53 behind).
 - PR #6 remains draft; its branch CI run #33 passed 45 tests. It is an architecture proposal, not implementation.
 - Issue #3's Python/C++ source-of-truth decision and PR #2 branch reconciliation remain blockers before curve integration/surface patch work. No kernel selection or B-Rep milestone is advanced by this metric clarification.
+
+
+## 15. Planform mirror-constraint addendum (2026-11-29)
+
+The interactive outline-editor milestone in draft PR #11 introduces enforced plan-view mirroring about the board centreline. This is a domain constraint, not merely a symmetric set of current coordinates. The current Shape Document 0.1.0 schema and editor-to-document adapter do not persist explicit mirror-pair relations. Keep schema 0.1.0 unchanged; define persistence/migration for a later version.
+
+
+See [Board Outline Mirror Constraints 001](outline-mirror-constraints-001.md). **DM-016** covers explicit stable mirror-pair/centreline IDs, reflected-and-swapped incoming/outgoing handle mapping, atomic mirrored insert/delete/undo, planform-only scope, round-trip/migration and residual gates. This constraint does not force 3-D section, rocker or foil symmetry.
