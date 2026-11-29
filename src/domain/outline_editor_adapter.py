@@ -252,13 +252,21 @@ def merge_outline_into_shape_document(
     # the edited outline; retain the outline as the authoritative custom boundary.
     board["nose"] = {
         "shape_family": "custom",
-        "boundary_curve_id": outline_curve_id,
-        "parameters": {"source": "outline_curve"},
+        "boundary_curve_id": None,
+        "parameters": {
+            "source_curve_id": outline_curve_id,
+            "boundary_role": "nose",
+            "status": "not_extracted",
+        },
     }
     board["tail"] = {
         "shape_family": "custom",
-        "boundary_curve_id": outline_curve_id,
-        "parameters": {"source": "outline_curve"},
+        "boundary_curve_id": None,
+        "parameters": {
+            "source_curve_id": outline_curve_id,
+            "boundary_role": "tail",
+            "status": "not_extracted",
+        },
     }
 
     result["name"] = str(outline_document.get("name") or result.get("name") or "Wingfoil board")
@@ -270,7 +278,8 @@ def merge_outline_into_shape_document(
         "message": (
             "Planform imported from the standalone outline editor. Station widths were sampled "
             "from the new outline; rocker/stringer Z values and transverse section profiles remain "
-            "template-derived and require review before 3D/CAM use. The analytic loft's end stations "
+            "template-derived and require review before 3D/CAM use. Nose/tail boundary curves are "
+            "not extracted; custom end-condition records carry source/role metadata only. The analytic loft's end stations "
             "are inset 1 mm (or 1% for boards shorter than 100 mm) because zero-width tips are not "
             "supported; tip thickness remains template-derived."
         ),
