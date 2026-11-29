@@ -47,7 +47,7 @@ The Python adapter:
 - samples the imported planform to recompute the template's section-station widths, moves the section frames, and scales rocker/stringer longitudinal coordinates;
 - preserves the template's cross-section profiles and rocker/stringer Z values, clears cached derived properties, adds a warning, and validates the result with the existing Shape Document validator.
 
-This is a planform-to-document bridge, not a complete board rebuild. The section profiles and rocker/stringer vertical shape remain template values and must be reviewed or edited before relying on 3D geometry or manufacturing output.
+This is a planform-to-document bridge, not a complete board rebuild. The section profiles and rocker/stringer vertical shape remain template values and must be reviewed or edited before relying on 3D geometry or manufacturing output. Nose/tail end-boundary curves are not extracted; the adapter records custom end-condition roles with no boundary-curve ID, so downstream patch code must not treat the closed outline loop as a tip boundary.
 
 ## Current limitations
 
