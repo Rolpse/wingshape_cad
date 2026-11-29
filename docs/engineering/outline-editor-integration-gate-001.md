@@ -20,6 +20,7 @@
 - Camera/viewBox no longer follows edited geometry; tests exercise pointer-transform stability.
 - Outline JSON → Shape Document 0.1.0 adapter maps axes, derives station widths from sampled outline intersections, scales longitudinal guide coordinates, clears derived cache and marks section/rocker values template-derived.
 - A new cross-path test now calls the existing analytic loft on adapter output and checks watertightness, positive signed volume and near-full longitudinal extent.
+- Source review found the adapter was assigning the same closed outline loop as both nose and tail boundary IDs. Latest PR branch correction uses custom end-condition markers with `boundary_curve_id = null`, and records the source outline ID, distinct role (`nose`/`tail`) and `not_extracted` status. CI now asserts this semantics. Actual tip boundary curves are still not extracted.
 
 ## Integration finding and correction in PR branch
 
@@ -34,7 +35,7 @@ PR branch changed station endpoints to 1 mm inside each planform tip: for a 1600
 | Priority | Finding | Evidence / consequence | Required exit evidence |
 |---|---|---|---|
 | P0 | PR #11 is still Draft and not in main | Green CI is on PR merge commit, not a merged release | Review, update against current main, decide merge; preserve green CI |
-| P1 | End-condition semantics are ambiguous | Adapter assigns the same *closed planform outline curve* as both custom nose and tail boundary IDs. A full closed loop is not a nose/tail cross-section boundary; current surface recipe is empty, but a future patch consumer could misinterpret it | Keep template end conditions until true tip boundary curves exist, or create distinct semantic tip curves; add validator/test that these IDs resolve to the intended boundary roles |
+| P1 | Nose/tail boundary curves are not extracted | **Corrected in latest PR branch:** custom nose/tail markers no longer claim the full closed outline as a boundary ID; they carry source-curve ID, role and `not_extracted` status. Actual semantic end curves are still absent | Add actual distinct nose/tail boundary curves or keep these markers strictly non-geometric; add surface-consumer tests before patches |
 | P1 | Planform mirror intent is not persisted | Editor geometrically normalizes symmetry; Shape Document 0.1.0 stores outline anchors only. Issue #12/spec exists, runtime/schema follow-up not implemented | Versioned schema 0.2 mirror record, stable centreline/pair IDs, handle swap mapping, round-trip/migration tests |
 | P1 | Tip sections are not physically tapered | 1 mm inset and template-derived tip thickness; current mesh closes with a narrow but thick cap | Define tip station/thickness treatment; test positive volume, thickness limits and planform-vs-mesh envelope deviation on several outlines |
 | P1 | Self-intersection checks are sampled | Browser screen uses 64 samples/segment; adapter uses 96. Narrow loops/near-tangencies can evade detection | Adaptive subdivision or robust cubic/cubic intersection tests; adversarial crossing and near-tangent fixtures |
@@ -54,7 +55,7 @@ PR branch changed station endpoints to 1 mm inside each planform tip: for a 1600
 | OI-05 | Mirror constraint persistence and 0.1→0.2 migration | **Open** (Issue #12) |
 | OI-06 | Exact planform/mesh parity and width interpolation error bounds | **Open** |
 | OI-07 | Adaptive/exact cubic self-intersection and near-tangency | **Open** |
-| OI-08 | Correct semantic nose/tail boundary curves | **Open** |
+| OI-08 | Correct semantic nose/tail boundary curves | **Safe marker semantics pass in latest PR CI; actual boundary extraction open** |
 | OI-09 | Real-browser E2E tests | **Open** |
 | OI-10 | Editable sections, surface continuity, kernel/export | **Open** (Issues #3, #5, #7) |
 
@@ -72,4 +73,4 @@ PR branch changed station endpoints to 1 mm inside each planform tip: for a 1600
 
 ## Completion statement
 
-This checkpoint records verified PR CI and source review only. No local test run, 3-D kernel, CAM output, STEP/STL output, manufacturing validation or CFD work is claimed. The PR branch contains the cross-path regression; `main` has not yet integrated it.
+Latest PR-head CI run #182 [success](https://github.com/Rolpse/wingshape_cad/actions/runs/46217196524) reports **83 Python tests and 17 Node tests passed**, including the cross-path loft regression and end-condition marker semantics. Main CI run #178 passed 75 tests on the documentation checkpoint. No local tests were run. No 3-D kernel, CAM output, STEP/STL output, manufacturing validation or CFD work is claimed. PR #11 remains Draft and its code is not integrated into `main`.
