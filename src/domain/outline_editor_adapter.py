@@ -208,7 +208,14 @@ def merge_outline_into_shape_document(
     old_span = max(abs(float(s.get("x_mm", 0))) for s in stations)
     if old_span <= 0:
         raise ValueError("template stations do not define a longitudinal span")
-    new_station_span = length_mm * 0.375
+    # Keep section stations almost at the outline extrema. A zero-width tip is
+    # not representable by BoardCrossSection yet, so use a small 1 mm inset
+    # (scaled down for very short boards) rather than truncating the loft to the
+    # template's original 75% half-span.
+    tip_inset_mm = min(1.0, length_mm * 0.01)
+    new_station_span = length_mm / 2.0 - tip_inset_mm
+    if new_station_span <= 0:
+        raise ValueError("outline length is too short for positive tip-inset stations")
     station_scale = new_station_span / old_span
     guide_scale = (length_mm / 2.0) / old_span
 
@@ -263,7 +270,9 @@ def merge_outline_into_shape_document(
         "message": (
             "Planform imported from the standalone outline editor. Station widths were sampled "
             "from the new outline; rocker/stringer Z values and transverse section profiles remain "
-            "template-derived and require review before 3D/CAM use."
+            "template-derived and require review before 3D/CAM use. The analytic loft's end stations "
+            "are inset 1 mm (or 1% for boards shorter than 100 mm) because zero-width tips are not "
+            "supported; tip thickness remains template-derived."
         ),
         "severity": "warning",
         "entity_id": outline_curve_id,
