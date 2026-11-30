@@ -74,3 +74,16 @@ PR branch changed station endpoints to 1 mm inside each planform tip: for a 1600
 ## Completion statement
 
 Latest PR-head CI run #182 [success](https://github.com/Rolpse/wingshape_cad/actions/runs/46217196524) reports **83 Python tests and 17 Node tests passed**, including the cross-path loft regression and end-condition marker semantics. Main CI run #178 passed 75 tests on the documentation checkpoint. No local tests were run. No 3-D kernel, CAM output, STEP/STL output, manufacturing validation or CFD work is claimed. PR #11 remains Draft and its code is not integrated into `main`.
+
+
+## Latest checkpoint — 2026-12-01
+
+- Main HEAD is `7ee856deec1667071589ec7ec6a6ca5d4753a7e0` (`Refresh outline editor integration gate checkpoint`).
+- Main CI run [#184](https://github.com/Rolpse/wingshape_cad/actions/runs/46325925139) completed successfully; the `unittest` job passed. The repository checkpoint reports **75 Python tests**.
+- PR #11 remains **open and Draft**, head `dc7f9f35f64bd25732816613f2980ac8aadda6dc`, and GitHub currently reports it mergeable. Compare against current main is **53 commits ahead / 5 behind** (diverged). PR CI run [#182](https://github.com/Rolpse/wingshape_cad/actions/runs/46217196524) passed **83 Python and 17 Node tests**, including the outline→Shape Document→analytic loft cross-path regression.
+- PR #2 remains open and non-mergeable; current compare is **25 ahead / 64 behind**.
+- PR #6 remains open and Draft; current compare is **4 ahead / 62 behind**. It is an architecture-doc branch, not implementation acceptance.
+- Issue #12 still tracks explicit mirror-constraint persistence and schema migration; no runtime/schema 0.2 implementation has been merged.
+- Issue #3 remains unresolved: Python/C++ source-of-truth boundary is undecided.
+
+**Decision:** no new domain specification is needed. The next domain-model work remains blocked by PR #11 review/reconciliation and by the unresolved curve-evaluator/source-of-truth contracts. Do not start curve-backed section loft or surface-continuity implementation on the current incomplete integration path.
