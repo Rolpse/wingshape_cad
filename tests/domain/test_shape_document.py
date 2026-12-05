@@ -240,5 +240,42 @@ class ShapeDocumentSchemaTests(unittest.TestCase):
         self.assertEqual(validate_document(loaded),[])
 
 
+    def test_v01_migration_infers_unique_mirror_pairs_and_is_deterministic(self):
+        from src.domain.shape_document import migrate_document_0_1_to_0_2
+        doc=fixture("surfboard-0.1.json")
+        outline=next(c for c in doc["curves"] if c["id"]==doc["board"]["outline_curve_id"])
+        points=[[-100,-20],[100,-20],[100,20],[-100,20]]
+        outline["anchors"]=[{"id":f"legacy-outline-{i}","position":p,"incoming_handle":p[:],"outgoing_handle":p[:],"continuity":"corner"} for i,p in enumerate(points)]
+        one=migrate_document_0_1_to_0_2(doc)
+        two=migrate_document_0_1_to_0_2(doc)
+        self.assertEqual(one["schema_version"],"0.2.0")
+        self.assertEqual(one["mirror_constraints"],two["mirror_constraints"])
+        self.assertEqual(len(one["mirror_constraints"]),1)
+        self.assertEqual(len(one["mirror_constraints"][0]["anchor_pairs"]),2)
+        self.assertEqual(validate_document(one),[])
+
+    def test_v01_migration_leaves_ambiguous_or_asymmetric_outline_unconstrained(self):
+        from src.domain.shape_document import migrate_document_0_1_to_0_2
+        doc=fixture("surfboard-0.1.json")
+        outline=next(c for c in doc["curves"] if c["id"]==doc["board"]["outline_curve_id"])
+        points=[[-100,-20],[100,-20],[100,20.2],[-100,20]]
+        outline["anchors"]=[{"id":f"legacy-outline-{i}","position":p,"incoming_handle":p[:],"outgoing_handle":p[:],"continuity":"corner"} for i,p in enumerate(points)]
+        migrated=migrate_document_0_1_to_0_2(doc,residual_tolerance_mm=0.01)
+        self.assertEqual(migrated["mirror_constraints"],[])
+        self.assertTrue(any(x["code"]=="MIRROR_NOT_INFERRED" for x in migrated["derived"]["validation"]))
+        self.assertEqual(migrated["curves"],doc["curves"])
+
+    def test_v02_rejects_duplicate_and_reused_pair_ids(self):
+        doc=fixture("wingfoil-board-0.1.json"); doc["schema_version"]="0.2.0"
+        anchors=doc["curves"][0]["anchors"]
+        doc["mirror_constraints"]=[{"id":"mc","curve_id":"curve-outline","enabled":False,"revision":0,
+          "axis":{"type":"board_centerline_y0"},"centerline_anchor_ids":[],
+          "anchor_pairs":[{"id":"same","left_anchor_id":anchors[0]["id"],"right_anchor_id":anchors[-1]["id"]},
+                          {"id":"same","left_anchor_id":anchors[0]["id"],"right_anchor_id":anchors[-1]["id"]}]}]
+        errs=validate_document(doc)
+        self.assertTrue(any("duplicate semantic id" in e for e in errs))
+        self.assertTrue(any("anchor" in e and "reused" in e for e in errs))
+
+
 if __name__ == "__main__":
     unittest.main()
