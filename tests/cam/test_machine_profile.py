@@ -82,6 +82,13 @@ class MachineProfileTests(unittest.TestCase):
         self.assertFalse(report.ok)
         self.assertTrue(any("exceeds configured maximum" in e for e in report.errors))
 
+    def test_profile_never_enables_spindle_words_without_rpm_validator(self):
+        self.data["spindle"]["configured"] = True
+        profile = MachineProfile.from_dict(self.data)
+        report = profile.build_validator().validate("G01 X10 Y10 Z0 F100 S500")
+        self.assertFalse(report.ok)
+        self.assertTrue(any("spindle word S disabled" in e for e in report.errors))
+
 
 if __name__ == "__main__":
     unittest.main()
