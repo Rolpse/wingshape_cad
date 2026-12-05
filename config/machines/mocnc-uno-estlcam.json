@@ -1,0 +1,40 @@
+{
+  "schema_version": "1.0.0",
+  "machine_id": "mocnc-uno-estlcam",
+  "description": "Draft profile for the user's custom MOCNC. Unknown measured values are intentionally unconfigured.",
+  "kinematics": {
+    "axis_count": 3,
+    "axes": ["X", "Y", "Z"],
+    "rotary_axes": false
+  },
+  "controller": {
+    "board": "Arduino UNO",
+    "firmware_mode": "Estlcam",
+    "estlcam_version": null
+  },
+  "units": {
+    "linear": null,
+    "feed": null
+  },
+  "travel": {
+    "X": {"minimum": null, "maximum": null},
+    "Y": {"minimum": null, "maximum": null},
+    "Z": {"minimum": null, "maximum": null}
+  },
+  "motion": {
+    "rapid_supported": true,
+    "linear_supported": true,
+    "arc_supported": false,
+    "maximum_feed": null
+  },
+  "spindle": {
+    "configured": false,
+    "maximum_rpm": null,
+    "control_word_output_verified": false
+  },
+  "safety": {
+    "machine_calibration_verified": false,
+    "work_zero_procedure_verified": false,
+    "operator_release_required": true
+  }
+}
