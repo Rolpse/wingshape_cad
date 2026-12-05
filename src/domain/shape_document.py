@@ -514,6 +514,77 @@ def loads_document(text: str) -> dict[str, Any]:
     return document
 
 
+
+def migrate_document_0_1_to_0_2(document: dict[str, Any], *, residual_tolerance_mm: float = 0.01) -> dict[str, Any]:
+    """Losslessly upgrade a v0.1 document; infer one outline constraint only if pairing is unique.
+
+    If inference is ambiguous or outside tolerance, the geometry is preserved and
+    symmetry remains disabled (empty mirror_constraints plus a warning).
+    """
+    if not isinstance(document, dict) or document.get("schema_version") != "0.1.0":
+        raise ShapeDocumentError(["migration requires a schema_version 0.1.0 document"])
+    if not math.isfinite(residual_tolerance_mm) or residual_tolerance_mm < 0:
+        raise ValueError("residual_tolerance_mm must be finite and non-negative")
+    result=copy.deepcopy(document)
+    result["schema_version"]="0.2.0"
+    result["mirror_constraints"]=[]
+    board=result.get("board")
+    outline_id=board.get("outline_curve_id") if isinstance(board,dict) else None
+    curve=next((c for c in result.get("curves",[]) if c.get("id")==outline_id),None)
+    anchors=curve.get("anchors",[]) if isinstance(curve,dict) else []
+    warnings=[]
+    if curve and curve.get("dimension")==2 and curve.get("role")=="outline_xy" and len(anchors)>=3:
+        by_id={a.get("id"):a for a in anchors}
+        center=[]
+        remaining=[]
+        for a in anchors:
+            p=a.get("position",[])
+            hi=a.get("incoming_handle",[])
+            ho=a.get("outgoing_handle",[])
+            if len(p)==2 and len(hi)==2 and len(ho)==2 and max(abs(p[1]),abs(hi[1]),abs(ho[1]))<=residual_tolerance_mm:
+                center.append(a["id"])
+            else:
+                remaining.append(a)
+        pairs=[]
+        used=set()
+        ambiguous=False
+        def residual(a,b):
+            vals=[]
+            for source,target in (("position","position"),("incoming_handle","outgoing_handle"),("outgoing_handle","incoming_handle")):
+                av=a[source]; bv=b[target]
+                vals.extend((abs(av[0]-bv[0]),abs(-av[1]-bv[1])))
+            return max(vals,default=0.0)
+        for a in remaining:
+            if a["id"] in used: continue
+            candidates=[b for b in remaining if b["id"]!=a["id"] and b["id"] not in used
+                        and residual(a,b)<=residual_tolerance_mm]
+            if len(candidates)!=1:
+                ambiguous=True; break
+            b=candidates[0]
+            reverse=[c for c in remaining if c["id"]!=b["id"] and c["id"] not in used and residual(b,c)<=residual_tolerance_mm]
+            if len(reverse)!=1 or reverse[0]["id"]!=a["id"]:
+                ambiguous=True; break
+            left,right=sorted((a,b),key=lambda x:x["position"][1])
+            pair_id=_stable_id(result["model_id"],f"mirror-pair:{left['id']}:{right['id']}")
+            pairs.append({"id":pair_id,"left_anchor_id":left["id"],"right_anchor_id":right["id"]})
+            used.update((a["id"],b["id"]))
+        if not ambiguous and len(used)+len(center)==len(anchors) and pairs:
+            result["mirror_constraints"]=[{
+                "id":_stable_id(result["model_id"],f"mirror-constraint:{outline_id}"),
+                "curve_id":outline_id,"enabled":True,"revision":0,
+                "axis":{"type":"board_centerline_y0"},
+                "centerline_anchor_ids":sorted(center),
+                "anchor_pairs":sorted(pairs,key=lambda p:p["id"])
+            }]
+        else:
+            warnings.append({"code":"MIRROR_NOT_INFERRED","message":f"Outline mirror pairing was not unique or exceeded {residual_tolerance_mm:g} mm; geometry preserved and symmetry left disabled.","severity":"warning"})
+    else:
+        warnings.append({"code":"MIRROR_NOT_INFERRED","message":"No eligible 2D outline_xy curve; geometry preserved and symmetry left disabled.","severity":"warning"})
+    result.setdefault("derived",{}).setdefault("validation",[]).extend(warnings)
+    validate_shape_document(result)
+    return result
+
+
 def apply_variant(base_document: dict[str, Any], variant: dict[str, Any]) -> dict[str, Any]:
     """Apply v0.1 field-level set/remove deltas to a deep copy; base is untouched."""
     result=copy.deepcopy(base_document)
