@@ -25,6 +25,11 @@ class AxisLimit:
     minimum: float
     maximum: float
 
+    def __post_init__(self) -> None:
+        if (not math.isfinite(self.minimum) or not math.isfinite(self.maximum)
+                or self.minimum >= self.maximum):
+            raise ValueError("axis limits must be finite and minimum < maximum")
+
 
 @dataclass
 class ValidationReport:
@@ -43,11 +48,15 @@ class EstlcamNCValidator:
 
     def __init__(self, *, expected_unit: str | None = None,
                  axis_limits: Mapping[str, AxisLimit] | None = None,
+                 maximum_feed: float | None = None,
                  allow_arcs: bool = False, allow_spindle_words: bool = False) -> None:
         if expected_unit not in (None, "mm", "inch"):
             raise ValueError("expected_unit must be 'mm', 'inch', or None")
         self.expected_unit = expected_unit
         self.axis_limits = dict(axis_limits or {})
+        if maximum_feed is not None and (not math.isfinite(maximum_feed) or maximum_feed <= 0):
+            raise ValueError("maximum_feed must be finite and > 0")
+        self.maximum_feed = maximum_feed
         self.allow_arcs = allow_arcs
         self.allow_spindle_words = allow_spindle_words
 
@@ -104,6 +113,8 @@ class EstlcamNCValidator:
                 feed = float(words["F"][0])
                 if not math.isfinite(feed) or feed <= 0:
                     report.errors.append(f"line {line_no}: feed F must be finite and > 0")
+                elif self.maximum_feed is not None and feed > self.maximum_feed:
+                    report.errors.append(f"line {line_no}: feed F={feed:g} exceeds configured maximum {self.maximum_feed:g}")
             g_values = words.get("G", [])
             if len(g_values) != 1:
                 report.errors.append(f"line {line_no}: exactly one explicit G00 or G01 is required per motion line")
