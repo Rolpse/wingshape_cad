@@ -204,5 +204,41 @@ class ShapeDocumentSchemaTests(unittest.TestCase):
         validate_shape_document(one)
 
 
+    def test_v02_mirror_constraint_round_trip_preserves_ids_axis_and_revision(self):
+        doc=fixture("wingfoil-board-0.1.json")
+        doc["schema_version"]="0.2.0"
+        anchors=doc["curves"][0]["anchors"]
+        left,right=anchors[0],anchors[-1]
+        right["position"]=[left["position"][0],-left["position"][1]]
+        right["incoming_handle"]=[left["outgoing_handle"][0],-left["outgoing_handle"][1]]
+        right["outgoing_handle"]=[left["incoming_handle"][0],-left["incoming_handle"][1]]
+        doc["mirror_constraints"]=[{"id":"mirror-outline-1","curve_id":doc["curves"][0]["id"],"enabled":True,"revision":3,
+          "axis":{"type":"board_centerline_y0"},"centerline_anchor_ids":[],"anchor_pairs":[{"id":"pair-nose-tail","left_anchor_id":left["id"],"right_anchor_id":right["id"]}]}]
+        loaded=loads_document(dumps_document(doc))
+        self.assertEqual(loaded["mirror_constraints"],doc["mirror_constraints"])
+        self.assertEqual(validate_document(loaded),[])
+
+    def test_v02_rejects_missing_partner_reference(self):
+        doc=fixture("wingfoil-board-0.1.json"); doc["schema_version"]="0.2.0"
+        doc["mirror_constraints"]=[{"id":"mc","curve_id":"curve-outline","enabled":True,"revision":0,
+          "axis":{"type":"board_centerline_y0"},"centerline_anchor_ids":[],"anchor_pairs":[{"id":"p","left_anchor_id":"curve-outline-a0","right_anchor_id":"absent"}]}]
+        self.assertTrue(any("missing or stale anchor reference" in e for e in validate_document(doc)))
+
+    def test_v02_rejects_wrong_axis_and_bad_reflection(self):
+        doc=fixture("wingfoil-board-0.1.json"); doc["schema_version"]="0.2.0"
+        a,b=doc["curves"][0]["anchors"][:2]
+        doc["mirror_constraints"]=[{"id":"mc","curve_id":"curve-outline","enabled":True,"revision":0,
+          "axis":{"type":"wrong_axis"},"centerline_anchor_ids":[],"anchor_pairs":[{"id":"p","left_anchor_id":a["id"],"right_anchor_id":b["id"]}]}]
+        errs=validate_document(doc)
+        self.assertTrue(any("axis must be board_centerline_y0" in e for e in errs))
+        self.assertTrue(any("reflection residual" in e for e in errs))
+
+    def test_v01_documents_remain_supported_and_unchanged(self):
+        doc=fixture("surfboard-0.1.json")
+        loaded=loads_document(dumps_document(doc))
+        self.assertEqual(loaded,doc)
+        self.assertEqual(validate_document(loaded),[])
+
+
 if __name__ == "__main__":
     unittest.main()
