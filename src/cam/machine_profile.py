@@ -81,6 +81,9 @@ class MachineProfile:
         linear, feed = data["units"]["linear"], data["units"]["feed"]
         if linear not in (None, "mm", "inch") or feed not in (None, "mm/min", "inch/min"):
             raise MachineProfileError("unsupported or inconsistent unit declaration")
+        expected_feed = {"mm": "mm/min", "inch": "inch/min"}.get(linear)
+        if feed is not None and expected_feed is not None and feed != expected_feed:
+            raise MachineProfileError("feed unit must match the configured linear unit")
         _keys(data["travel"], {"X", "Y", "Z"}, "travel")
         travel: dict[str, AxisTravel] = {}
         for axis, limits in data["travel"].items():
