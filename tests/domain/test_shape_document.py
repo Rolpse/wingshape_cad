@@ -35,7 +35,7 @@ class ShapeDocumentSchemaTests(unittest.TestCase):
                     import jsonschema
                 except ImportError:
                     continue
-                jsonschema.Draft202012Validator(load_schema()).validate(doc)
+                jsonschema.Draft202012Validator(load_schema(doc["schema_version"])).validate(doc)
 
     def test_round_trip_preserves_semantic_ids_and_handles(self):
         original=fixture("wingfoil-board-0.1.json")
@@ -202,6 +202,79 @@ class ShapeDocumentSchemaTests(unittest.TestCase):
         self.assertEqual(one["board"]["legacy_source"],legacy)
         self.assertTrue(any(v["code"]=="LEGACY_APPROX" for v in one["derived"]["validation"]))
         validate_shape_document(one)
+
+
+    def test_v02_mirror_constraint_round_trip_preserves_ids_axis_and_revision(self):
+        doc=fixture("wingfoil-board-0.1.json")
+        doc["schema_version"]="0.2.0"
+        anchors=doc["curves"][0]["anchors"]
+        left,right=anchors[0],anchors[-1]
+        right["position"]=[left["position"][0],-left["position"][1]]
+        right["incoming_handle"]=[left["outgoing_handle"][0],-left["outgoing_handle"][1]]
+        right["outgoing_handle"]=[left["incoming_handle"][0],-left["incoming_handle"][1]]
+        doc["mirror_constraints"]=[{"id":"mirror-outline-1","curve_id":doc["curves"][0]["id"],"enabled":True,"revision":3,
+          "axis":{"type":"board_centerline_y0"},"centerline_anchor_ids":[],"anchor_pairs":[{"id":"pair-nose-tail","left_anchor_id":left["id"],"right_anchor_id":right["id"]}]}]
+        loaded=loads_document(dumps_document(doc))
+        self.assertEqual(loaded["mirror_constraints"],doc["mirror_constraints"])
+        self.assertEqual(validate_document(loaded),[])
+
+    def test_v02_rejects_missing_partner_reference(self):
+        doc=fixture("wingfoil-board-0.1.json"); doc["schema_version"]="0.2.0"
+        doc["mirror_constraints"]=[{"id":"mc","curve_id":"curve-outline","enabled":True,"revision":0,
+          "axis":{"type":"board_centerline_y0"},"centerline_anchor_ids":[],"anchor_pairs":[{"id":"p","left_anchor_id":"curve-outline-a0","right_anchor_id":"absent"}]}]
+        self.assertTrue(any("missing or stale anchor reference" in e for e in validate_document(doc)))
+
+    def test_v02_rejects_wrong_axis_and_bad_reflection(self):
+        doc=fixture("wingfoil-board-0.1.json"); doc["schema_version"]="0.2.0"
+        a,b=doc["curves"][0]["anchors"][:2]
+        doc["mirror_constraints"]=[{"id":"mc","curve_id":"curve-outline","enabled":True,"revision":0,
+          "axis":{"type":"wrong_axis"},"centerline_anchor_ids":[],"anchor_pairs":[{"id":"p","left_anchor_id":a["id"],"right_anchor_id":b["id"]}]}]
+        errs=validate_document(doc)
+        self.assertTrue(any("axis must be board_centerline_y0" in e for e in errs))
+        self.assertTrue(any("reflection residual" in e for e in errs))
+
+    def test_v01_documents_remain_supported_and_unchanged(self):
+        doc=fixture("surfboard-0.1.json")
+        loaded=loads_document(dumps_document(doc))
+        self.assertEqual(loaded,doc)
+        self.assertEqual(validate_document(loaded),[])
+
+
+    def test_v01_migration_infers_unique_mirror_pairs_and_is_deterministic(self):
+        from src.domain.shape_document import migrate_document_0_1_to_0_2
+        doc=fixture("surfboard-0.1.json")
+        outline=next(c for c in doc["curves"] if c["id"]==doc["board"]["outline_curve_id"])
+        points=[[-100,-20],[100,-20],[100,20],[-100,20]]
+        outline["anchors"]=[{"id":f"legacy-outline-{i}","position":p,"incoming_handle":p[:],"outgoing_handle":p[:],"continuity":"corner"} for i,p in enumerate(points)]
+        one=migrate_document_0_1_to_0_2(doc)
+        two=migrate_document_0_1_to_0_2(doc)
+        self.assertEqual(one["schema_version"],"0.2.0")
+        self.assertEqual(one["mirror_constraints"],two["mirror_constraints"])
+        self.assertEqual(len(one["mirror_constraints"]),1)
+        self.assertEqual(len(one["mirror_constraints"][0]["anchor_pairs"]),2)
+        self.assertEqual(validate_document(one),[])
+
+    def test_v01_migration_leaves_ambiguous_or_asymmetric_outline_unconstrained(self):
+        from src.domain.shape_document import migrate_document_0_1_to_0_2
+        doc=fixture("surfboard-0.1.json")
+        outline=next(c for c in doc["curves"] if c["id"]==doc["board"]["outline_curve_id"])
+        points=[[-100,-20],[100,-20],[100,20.2],[-100,20]]
+        outline["anchors"]=[{"id":f"legacy-outline-{i}","position":p,"incoming_handle":p[:],"outgoing_handle":p[:],"continuity":"corner"} for i,p in enumerate(points)]
+        migrated=migrate_document_0_1_to_0_2(doc,residual_tolerance_mm=0.01)
+        self.assertEqual(migrated["mirror_constraints"],[])
+        self.assertTrue(any(x["code"]=="MIRROR_NOT_INFERRED" for x in migrated["derived"]["validation"]))
+        self.assertEqual(migrated["curves"],doc["curves"])
+
+    def test_v02_rejects_duplicate_and_reused_pair_ids(self):
+        doc=fixture("wingfoil-board-0.1.json"); doc["schema_version"]="0.2.0"
+        anchors=doc["curves"][0]["anchors"]
+        doc["mirror_constraints"]=[{"id":"mc","curve_id":"curve-outline","enabled":False,"revision":0,
+          "axis":{"type":"board_centerline_y0"},"centerline_anchor_ids":[],
+          "anchor_pairs":[{"id":"same","left_anchor_id":anchors[0]["id"],"right_anchor_id":anchors[-1]["id"]},
+                          {"id":"same","left_anchor_id":anchors[0]["id"],"right_anchor_id":anchors[-1]["id"]}]}]
+        errs=validate_document(doc)
+        self.assertTrue(any("duplicate semantic id" in e for e in errs))
+        self.assertTrue(any("anchor" in e and "reused" in e for e in errs))
 
 
 if __name__ == "__main__":
