@@ -35,7 +35,7 @@ class ShapeDocumentSchemaTests(unittest.TestCase):
                     import jsonschema
                 except ImportError:
                     continue
-                jsonschema.Draft202012Validator(load_schema()).validate(doc)
+                jsonschema.Draft202012Validator(load_schema(doc["schema_version"])).validate(doc)
 
     def test_round_trip_preserves_semantic_ids_and_handles(self):
         original=fixture("wingfoil-board-0.1.json")
