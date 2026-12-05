@@ -129,7 +129,8 @@ class MachineProfile:
             axis_limits=limits,
             maximum_feed=self.maximum_feed,
             allow_arcs=False,
-            allow_spindle_words=self.spindle_configured,
+            # S words stay disabled until the NC validator also enforces a verified RPM ceiling.
+            allow_spindle_words=False,
         )
 
     @classmethod
