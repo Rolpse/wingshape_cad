@@ -113,6 +113,22 @@ class MachineProfile:
         return cls(data["machine_id"], linear, feed, travel, max_feed,
                    spindle["configured"], rpm, version)
 
+    def build_validator(self):
+        """Create a static validator using only explicitly configured profile values."""
+        from src.cam.estlcam_nc_validator import AxisLimit, EstlcamNCValidator
+
+        limits = {
+            axis: AxisLimit(value.minimum, value.maximum)
+            for axis, value in self.travel.items() if value.configured
+        }
+        return EstlcamNCValidator(
+            expected_unit=self.linear_unit,
+            axis_limits=limits,
+            maximum_feed=self.maximum_feed,
+            allow_arcs=False,
+            allow_spindle_words=self.spindle_configured,
+        )
+
     @classmethod
     def load(cls, path: str | Path) -> "MachineProfile":
         try:
