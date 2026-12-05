@@ -61,6 +61,27 @@ class MachineProfileTests(unittest.TestCase):
         with self.assertRaises(MachineProfileError):
             MachineProfile.from_dict(self.data)
 
+    def test_profile_builds_fail_closed_validator_when_limits_unknown(self):
+        report = MachineProfile.load(PROFILE).build_validator().validate("G00 X0 Y0 Z5")
+        self.assertTrue(report.ok, report.errors)
+        self.assertTrue(any("Units are not encoded" in w for w in report.warnings))
+        self.assertTrue(any("Full XYZ travel-envelope" in w for w in report.warnings))
+        self.assertTrue(any("not Estlcam simulation" in w for w in report.warnings))
+
+    def test_profile_feed_ceiling_is_enforced_when_measured(self):
+        self.data["units"] = {"linear": "mm", "feed": "mm/min"}
+        self.data["travel"] = {
+            "X": {"minimum": 0, "maximum": 1000},
+            "Y": {"minimum": 0, "maximum": 500},
+            "Z": {"minimum": -100, "maximum": 100},
+        }
+        self.data["motion"]["maximum_feed"] = 1500
+        report = MachineProfile.from_dict(self.data).build_validator().validate(
+            "G01 X10 Y10 Z0 F1501"
+        )
+        self.assertFalse(report.ok)
+        self.assertTrue(any("exceeds configured maximum" in e for e in report.errors))
+
 
 if __name__ == "__main__":
     unittest.main()
