@@ -388,6 +388,7 @@ def validate_document(document: dict[str, Any], *, use_json_schema: bool = True)
             constraint_ids=set()
             paired_anchors=set()
             centerline_anchors=set()
+            constrained_curves=set()
             anchors_by_curve={cid:{a.get("id"):a for a in c.get("anchors",[]) if isinstance(a,dict)}
                               for cid,c in curve_by_id.items()}
             for constraint in constraints:
@@ -402,7 +403,11 @@ def validate_document(document: dict[str, Any], *, use_json_schema: bool = True)
                 if not curve or curve.get("dimension")!=2 or curve.get("role")!="outline_xy":
                     errors.append(f"mirror constraint {cid}: curve must reference a 2D outline_xy curve")
                     anchors={}
-                else: anchors=anchors_by_curve.get(curve_id,{})
+                else:
+                    anchors=anchors_by_curve.get(curve_id,{})
+                    if curve_id in constrained_curves:
+                        errors.append(f"mirror constraint {cid}: duplicate constraint for outline curve {curve_id}")
+                    constrained_curves.add(curve_id)
                 if constraint.get("axis") != {"type":"board_centerline_y0"}:
                     errors.append(f"mirror constraint {cid}: axis must be board_centerline_y0 (Y=0)")
                 local_center=set()
@@ -433,6 +438,11 @@ def validate_document(document: dict[str, Any], *, use_json_schema: bool = True)
                             av=a[source_field]; bv=b[target_field]
                             if any(abs(x-y)>1e-9 for x,y in zip((av[0],-av[1]),bv)):
                                 errors.append(f"mirror pair {pid}: {source_field} reflection residual exceeds 1e-9 mm")
+                if constraint.get("enabled"):
+                    covered=local_used | local_center
+                    missing=sorted(set(anchors)-covered)
+                    if missing:
+                        errors.append(f"mirror constraint {cid}: enabled constraint has unpaired outline anchors {missing}")
 
     graph=document.get("feature_graph",{})
     nodes=graph.get("nodes",[]) if isinstance(graph,dict) else []
