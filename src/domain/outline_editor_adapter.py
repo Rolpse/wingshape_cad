@@ -26,13 +26,23 @@ CONTINUITY = {
 }
 
 
+def _finite_number(value: Any, label: str) -> float:
+    # JSON booleans are Python integers, but must never be accepted as dimensions.
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{label} must be a JSON number")
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError(f"{label} contains a non-finite number")
+    return number
+
+
 def _finite_pair(value: Any, label: str) -> tuple[float, float]:
     if not isinstance(value, (list, tuple)) or len(value) != 2:
         raise ValueError(f"{label} must contain exactly two millimetre coordinates")
-    pair = (float(value[0]), float(value[1]))
-    if not all(math.isfinite(v) for v in pair):
-        raise ValueError(f"{label} contains a non-finite coordinate")
-    return pair
+    return (
+        _finite_number(value[0], f"{label}[0]"),
+        _finite_number(value[1], f"{label}[1]"),
+    )
 
 
 def _bezier(p0, p1, p2, p3, t: float) -> tuple[float, float]:
@@ -141,9 +151,9 @@ def merge_outline_into_shape_document(
     if outline_document.get("units") != "mm" or outline_document.get("closed") is not True:
         raise ValueError("outline must be closed and expressed in millimetres")
 
-    length_mm = float(outline_document.get("length_mm", 0))
-    width_mm = float(outline_document.get("width_mm", 0))
-    if not math.isfinite(length_mm) or not math.isfinite(width_mm) or length_mm <= 0 or width_mm <= 0:
+    length_mm = _finite_number(outline_document.get("length_mm"), "length_mm")
+    width_mm = _finite_number(outline_document.get("width_mm"), "width_mm")
+    if length_mm <= 0 or width_mm <= 0:
         raise ValueError("outline length_mm and width_mm must be positive finite values")
 
     raw_anchors = outline_document.get("anchors")
