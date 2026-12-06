@@ -434,10 +434,19 @@ def validate_document(document: dict[str, Any], *, use_json_schema: bool = True)
                         local_used.add(aid); paired_anchors.add(aid)
                     a,b=anchors.get(left),anchors.get(right)
                     if constraint.get("enabled") and a and b:
-                        for source_field,target_field in (("position","position"),("incoming_handle","outgoing_handle"),("outgoing_handle","incoming_handle")):
-                            av=a[source_field]; bv=b[target_field]
-                            if any(abs(x-y)>1e-9 for x,y in zip((av[0],-av[1]),bv)):
-                                errors.append(f"mirror pair {pid}: {source_field} reflection residual exceeds 1e-9 mm")
+                        fields=("position","incoming_handle","outgoing_handle")
+                        valid_vectors=all(
+                            isinstance(anchor.get(field),list) and len(anchor[field])==2
+                            and all(isinstance(value,(int,float)) and math.isfinite(value) for value in anchor[field])
+                            for anchor in (a,b) for field in fields
+                        )
+                        if not valid_vectors:
+                            errors.append(f"mirror pair {pid}: anchor positions and handles must be finite vec2 values")
+                        else:
+                            for source_field,target_field in (("position","position"),("incoming_handle","outgoing_handle"),("outgoing_handle","incoming_handle")):
+                                av=a[source_field]; bv=b[target_field]
+                                if any(abs(x-y)>1e-9 for x,y in zip((av[0],-av[1]),bv)):
+                                    errors.append(f"mirror pair {pid}: {source_field} reflection residual exceeds 1e-9 mm")
                 if constraint.get("enabled"):
                     covered=local_used | local_center
                     missing=sorted(set(anchors)-covered)
