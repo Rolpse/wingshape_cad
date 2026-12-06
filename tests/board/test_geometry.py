@@ -64,13 +64,9 @@ class BoardGeometryTests(unittest.TestCase):
             vertex = mesh.vertices[ring * n]
             station_x = vertex[0]
             expected_offset = profile.evaluate(station_x)
-            baseline = next(
-                s.bottom_z_mm for s in base.stations
-                if s.x_mm <= station_x <= base.stations[-1].x_mm
-            )
             # Recover the sampled baseline using the corresponding no-profile
             # mesh ring at the same longitudinal sample index.
-            base_mesh = generate_board_mesh(base)
+            base_mesh = generate_board_mesh(base) if ring == 0 else base_mesh
             base_vertex = base_mesh.vertices[ring * n]
             errors.append(abs((vertex[2] - base_vertex[2]) - expected_offset))
         self.assertLess(max(errors), 1e-8)
