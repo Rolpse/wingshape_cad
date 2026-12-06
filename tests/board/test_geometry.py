@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from src.board.longitudinal import LongitudinalProfile, LongitudinalProfilePoint
 from src.board.geometry import (
     BoardDefinition, BoardStation, default_board_definition, generate_board_mesh, load_board_definition,
 )
@@ -42,6 +43,70 @@ class BoardGeometryTests(unittest.TestCase):
             definition.name, definition.stations, 48, 8)).volume_litres
         raised_volume = generate_board_mesh(raised).volume_litres
         self.assertGreater(raised_volume, base_volume)
+
+    def test_rocker_profile_offsets_mesh_stations_and_caps(self):
+        base = default_board_definition()
+        profile = LongitudinalProfile((
+            LongitudinalProfilePoint(-800.0, 0.0, 0.0),
+            LongitudinalProfilePoint(0.0, 12.0, 0.0),
+            LongitudinalProfilePoint(800.0, 0.0, 0.0),
+        ))
+        raised = BoardDefinition(
+            base.name, base.stations, 48, 8, rocker_profile=profile
+        )
+        mesh = generate_board_mesh(raised)
+        # Every mesh ring is generated at the station's baseline Z plus the
+        # exact profile value; measure the worst sampled centreline deviation.
+        ring_count = len(mesh.vertices) - 2
+        n = raised.perimeter_samples
+        errors = []
+        for ring in range(ring_count // n):
+            vertex = mesh.vertices[ring * n]
+            station_x = vertex[0]
+            expected_offset = profile.evaluate(station_x)
+            baseline = next(
+                s.bottom_z_mm for s in base.stations
+                if s.x_mm <= station_x <= base.stations[-1].x_mm
+            )
+            # Recover the sampled baseline using the corresponding no-profile
+            # mesh ring at the same longitudinal sample index.
+            base_mesh = generate_board_mesh(base)
+            base_vertex = base_mesh.vertices[ring * n]
+            errors.append(abs((vertex[2] - base_vertex[2]) - expected_offset))
+        self.assertLess(max(errors), 1e-8)
+        self.assertTrue(mesh.is_watertight)
+        self.assertGreater(mesh.volume_litres, 0)
+
+    def test_rocker_profile_must_cover_board_domain(self):
+        base = default_board_definition()
+        profile = LongitudinalProfile((
+            LongitudinalProfilePoint(-700.0, 0.0, 0.0),
+            LongitudinalProfilePoint(700.0, 0.0, 0.0),
+        ))
+        with self.assertRaisesRegex(ValueError, "cover"):
+            BoardDefinition(base.name, base.stations, rocker_profile=profile)
+
+    def test_json_rocker_profile_round_trip_loads_into_mesh(self):
+        payload = {
+            "name": "rocker-json",
+            "stations": [
+                {"x_mm": -100, "width_mm": 0, "thickness_mm": 20},
+                {"x_mm": 0, "width_mm": 100, "thickness_mm": 20},
+                {"x_mm": 100, "width_mm": 0, "thickness_mm": 20},
+            ],
+            "rocker_profile": [
+                {"x_mm": -100, "z_mm": 0, "dz_dx": 0},
+                {"x_mm": 0, "z_mm": 8, "dz_dx": 0},
+                {"x_mm": 100, "z_mm": 0, "dz_dx": 0},
+            ],
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "board.json"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            definition = load_board_definition(path)
+            mesh = generate_board_mesh(definition)
+        self.assertTrue(mesh.is_watertight)
+        self.assertAlmostEqual(definition.rocker_profile.evaluate(0), 8.0)
 
     def test_mesh_exports_obj_and_binary_stl(self):
         mesh = generate_board_mesh(default_board_definition())
