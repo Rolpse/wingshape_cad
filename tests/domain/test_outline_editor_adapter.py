@@ -150,6 +150,22 @@ class OutlineEditorAdapterTests(unittest.TestCase):
             self.assertEqual(converted["board"]["stations"][2]["width_mm"], 520.0)
             self.assertIn("Validated Shape Document", completed.stdout)
 
+    def test_boolean_and_string_values_are_rejected_as_json_numbers(self):
+        outline = outline_fixture()
+        outline["length_mm"] = True
+        with self.assertRaisesRegex(ValueError, "length_mm must be a JSON number"):
+            merge_outline_into_shape_document(outline, copy.deepcopy(TEMPLATE))
+
+        outline = outline_fixture()
+        outline["width_mm"] = "520"
+        with self.assertRaisesRegex(ValueError, "width_mm must be a JSON number"):
+            merge_outline_into_shape_document(outline, copy.deepcopy(TEMPLATE))
+
+        outline = outline_fixture()
+        outline["anchors"][1]["position"][0] = False
+        with self.assertRaisesRegex(ValueError, r"position\\[0\\] must be a JSON number"):
+            merge_outline_into_shape_document(outline, copy.deepcopy(TEMPLATE))
+
     def test_duplicate_anchor_ids_and_non_finite_coordinates_are_rejected(self):
         outline = outline_fixture()
         outline["anchors"][1]["id"] = outline["anchors"][0]["id"]
