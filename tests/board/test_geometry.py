@@ -45,7 +45,8 @@ class BoardGeometryTests(unittest.TestCase):
         self.assertGreater(raised_volume, base_volume)
 
     def test_rocker_profile_offsets_mesh_stations_and_caps(self):
-        base = default_board_definition()
+        default = default_board_definition()
+        base = BoardDefinition(default.name, default.stations, 48, 8)
         profile = LongitudinalProfile((
             LongitudinalProfilePoint(-800.0, 0.0, 0.0),
             LongitudinalProfilePoint(0.0, 12.0, 0.0),
@@ -60,13 +61,13 @@ class BoardGeometryTests(unittest.TestCase):
         ring_count = len(mesh.vertices) - 2
         n = raised.perimeter_samples
         errors = []
+        base_mesh = generate_board_mesh(base)
         for ring in range(ring_count // n):
             vertex = mesh.vertices[ring * n]
             station_x = vertex[0]
             expected_offset = profile.evaluate(station_x)
             # Recover the sampled baseline using the corresponding no-profile
             # mesh ring at the same longitudinal sample index.
-            base_mesh = generate_board_mesh(base) if ring == 0 else base_mesh
             base_vertex = base_mesh.vertices[ring * n]
             errors.append(abs((vertex[2] - base_vertex[2]) - expected_offset))
         self.assertLess(max(errors), 1e-8)
