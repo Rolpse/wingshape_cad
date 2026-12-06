@@ -15,6 +15,19 @@ class MachineProfileError(ValueError):
     """Raised when a machine profile is malformed or unsafe to interpret."""
 
 
+def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise MachineProfileError(f"duplicate JSON key: {key}")
+        result[key] = value
+    return result
+
+
+def _reject_json_constant(value: str) -> None:
+    raise MachineProfileError(f"non-standard JSON numeric constant: {value}")
+
+
 def _keys(value: dict[str, Any], expected: set[str], where: str) -> None:
     if not isinstance(value, dict) or set(value) != expected:
         raise MachineProfileError(f"{where} must contain exactly: {', '.join(sorted(expected))}")
@@ -25,7 +38,10 @@ def _optional_number(value: Any, where: str, *, positive: bool = False) -> float
         return None
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise MachineProfileError(f"{where} must be a number or null")
-    number = float(value)
+    try:
+        number = float(value)
+    except (OverflowError, ValueError) as exc:
+        raise MachineProfileError(f"{where} is outside the supported numeric range") from exc
     if not math.isfinite(number) or (positive and number <= 0):
         raise MachineProfileError(f"{where} must be finite" + (" and > 0" if positive else ""))
     return number
@@ -82,7 +98,9 @@ class MachineProfile:
         if linear not in (None, "mm", "inch") or feed not in (None, "mm/min", "inch/min"):
             raise MachineProfileError("unsupported or inconsistent unit declaration")
         expected_feed = {"mm": "mm/min", "inch": "inch/min"}.get(linear)
-        if feed is not None and expected_feed is not None and feed != expected_feed:
+        if feed is not None and expected_feed is None:
+            raise MachineProfileError("feed unit cannot be configured without a linear unit")
+        if feed is not None and feed != expected_feed:
             raise MachineProfileError("feed unit must match the configured linear unit")
         _keys(data["travel"], {"X", "Y", "Z"}, "travel")
         travel: dict[str, AxisTravel] = {}
@@ -136,7 +154,7 @@ class MachineProfile:
     @classmethod
     def load(cls, path: str | Path) -> "MachineProfile":
         try:
-            data = json.loads(Path(path).read_text(encoding="utf-8"))
+            data = json.loads(Path(path).read_text(encoding="utf-8"), object_pairs_hook=_unique_json_object, parse_constant=_reject_json_constant)
         except (OSError, json.JSONDecodeError) as exc:
             raise MachineProfileError(f"cannot load machine profile: {exc}") from exc
         return cls.from_dict(data)
