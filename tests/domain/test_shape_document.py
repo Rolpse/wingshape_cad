@@ -208,15 +208,34 @@ class ShapeDocumentSchemaTests(unittest.TestCase):
         doc=fixture("wingfoil-board-0.1.json")
         doc["schema_version"]="0.2.0"
         anchors=doc["curves"][0]["anchors"]
-        left,right=anchors[0],anchors[-1]
-        right["position"]=[left["position"][0],-left["position"][1]]
-        right["incoming_handle"]=[left["outgoing_handle"][0],-left["outgoing_handle"][1]]
-        right["outgoing_handle"]=[left["incoming_handle"][0],-left["incoming_handle"][1]]
+        pairs=[]
+        for index in range(len(anchors)//2):
+            left,right=anchors[index],anchors[-index-1]
+            right["position"]=[left["position"][0],-left["position"][1]]
+            right["incoming_handle"]=[left["outgoing_handle"][0],-left["outgoing_handle"][1]]
+            right["outgoing_handle"]=[left["incoming_handle"][0],-left["incoming_handle"][1]]
+            pairs.append({"id":f"pair-{index}","left_anchor_id":left["id"],"right_anchor_id":right["id"]})
         doc["mirror_constraints"]=[{"id":"mirror-outline-1","curve_id":doc["curves"][0]["id"],"enabled":True,"revision":3,
-          "axis":{"type":"board_centerline_y0"},"centerline_anchor_ids":[],"anchor_pairs":[{"id":"pair-nose-tail","left_anchor_id":left["id"],"right_anchor_id":right["id"]}]}]
+          "axis":{"type":"board_centerline_y0"},"centerline_anchor_ids":[],"anchor_pairs":pairs}]
         loaded=loads_document(dumps_document(doc))
         self.assertEqual(loaded["mirror_constraints"],doc["mirror_constraints"])
         self.assertEqual(validate_document(loaded),[])
+
+    def test_v02_rejects_enabled_constraint_with_unpaired_outline_anchor(self):
+        doc=fixture("wingfoil-board-0.1.json"); doc["schema_version"]="0.2.0"
+        anchors=doc["curves"][0]["anchors"]
+        doc["mirror_constraints"]=[{"id":"mc","curve_id":"curve-outline","enabled":True,"revision":0,
+          "axis":{"type":"board_centerline_y0"},"centerline_anchor_ids":[],
+          "anchor_pairs":[{"id":"p","left_anchor_id":anchors[0]["id"],"right_anchor_id":anchors[-1]["id"]}]}]
+        self.assertTrue(any("unpaired outline anchors" in e for e in validate_document(doc)))
+
+    def test_v02_rejects_duplicate_constraints_for_same_outline(self):
+        doc=fixture("wingfoil-board-0.1.json"); doc["schema_version"]="0.2.0"
+        constraint={"id":"mc-1","curve_id":"curve-outline","enabled":False,"revision":0,
+          "axis":{"type":"board_centerline_y0"},"centerline_anchor_ids":[],"anchor_pairs":[]}
+        duplicate=copy.deepcopy(constraint); duplicate["id"]="mc-2"
+        doc["mirror_constraints"]=[constraint,duplicate]
+        self.assertTrue(any("duplicate constraint for outline curve" in e for e in validate_document(doc)))
 
     def test_v02_rejects_missing_partner_reference(self):
         doc=fixture("wingfoil-board-0.1.json"); doc["schema_version"]="0.2.0"
