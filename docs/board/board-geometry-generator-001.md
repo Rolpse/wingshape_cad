@@ -10,3 +10,19 @@ Starter JSON: examples/board/wingfoil-1600x520-starter.json
 Run: python -m src.board.generate_demo build/board-demo examples/board/wingfoil-1600x520-starter.json
 
 Outputs OBJ and STL. Generator checks mesh closure and positive volume; tests cover envelope, watertightness, exports and sampling stability.
+
+
+## Longitudinal rocker integration (prototype)
+
+A board definition may optionally carry a `rocker_profile`. Its knots use
+`x_mm`, `z_mm` and dimensionless `dz_dx`; the profile domain must cover
+the complete station X interval. The profile value is an additive vertical
+offset in millimetres applied to the interpolated station `bottom_z_mm`.
+With no profile, legacy geometry is unchanged. The same offset is applied to
+the nose/tail cap centres. This is a centreline offset shared by the section;
+it is not yet a spatially varying longitudinal surface curvature across Y.
+
+JSON accepts an optional `rocker_profile` array with the same knot fields.
+The current mesh test measures the offset against a no-profile mesh at matching
+ring X coordinates. This is still a triangulated loft prototype, not a NURBS
+surface or a machine-qualified model.
