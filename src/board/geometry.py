@@ -14,6 +14,8 @@ import math
 import struct
 from pathlib import Path
 
+from .longitudinal import LongitudinalProfile, LongitudinalProfilePoint
+
 
 @dataclass(frozen=True)
 class BoardStation:
@@ -43,6 +45,7 @@ class BoardDefinition:
     stations: tuple[BoardStation, ...]
     perimeter_samples: int = 96
     longitudinal_samples_per_interval: int = 16
+    rocker_profile: LongitudinalProfile | None = None
 
     def __post_init__(self) -> None:
         if len(self.stations) < 3:
@@ -56,6 +59,10 @@ class BoardDefinition:
             raise ValueError("perimeter_samples must be >=12 and divisible by 4")
         if self.longitudinal_samples_per_interval < 1:
             raise ValueError("longitudinal_samples_per_interval must be >=1")
+        if self.rocker_profile is not None:
+            if (self.rocker_profile.start_x_mm > xs[0]
+                    or self.rocker_profile.end_x_mm < xs[-1]):
+                raise ValueError("Rocker profile must cover the complete board X domain")
 
     @property
     def length_mm(self) -> float:
@@ -150,7 +157,10 @@ def _sample_stations(definition: BoardDefinition) -> list[BoardStation]:
             values["thickness_mm"] = max(0.1, values["thickness_mm"])
             values["deck_crown_mm"] = max(0.0, values["deck_crown_mm"])
             values["bottom_concave_mm"] = max(0.0, values["bottom_concave_mm"])
-            sampled.append(BoardStation(x_mm=left.x_mm + (right.x_mm-left.x_mm)*t, **values))
+            x_mm = left.x_mm + (right.x_mm-left.x_mm)*t
+            if definition.rocker_profile is not None:
+                values["bottom_z_mm"] += definition.rocker_profile.evaluate(x_mm)
+            sampled.append(BoardStation(x_mm=x_mm, **values))
     sampled.append(source[-1])
     return [s for s in sampled if s.width_mm > 1e-6]
 
@@ -188,10 +198,15 @@ def generate_board_mesh(definition: BoardDefinition) -> BoardMesh:
 
     nose = definition.stations[0]
     tail = definition.stations[-1]
+    nose_bottom_z = nose.bottom_z_mm
+    tail_bottom_z = tail.bottom_z_mm
+    if definition.rocker_profile is not None:
+        nose_bottom_z += definition.rocker_profile.evaluate(nose.x_mm)
+        tail_bottom_z += definition.rocker_profile.evaluate(tail.x_mm)
     nose_id = len(vertices)
-    vertices.append((nose.x_mm, 0.0, nose.bottom_z_mm + nose.thickness_mm/2.0))
+    vertices.append((nose.x_mm, 0.0, nose_bottom_z + nose.thickness_mm/2.0))
     tail_id = len(vertices)
-    vertices.append((tail.x_mm, 0.0, tail.bottom_z_mm + tail.thickness_mm/2.0))
+    vertices.append((tail.x_mm, 0.0, tail_bottom_z + tail.thickness_mm/2.0))
     for j in range(n):
         j2 = (j + 1) % n
         faces.append((nose_id, j2, j))
@@ -211,7 +226,7 @@ def load_board_definition(path: str | Path) -> BoardDefinition:
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         raise ValueError("Board definition root must be a JSON object")
-    allowed = {"name", "perimeter_samples", "longitudinal_samples_per_interval", "stations"}
+    allowed = {"name", "perimeter_samples", "longitudinal_samples_per_interval", "stations", "rocker_profile"}
     unknown = set(data) - allowed
     if unknown:
         raise ValueError(f"Unknown board definition fields: {', '.join(sorted(unknown))}")
@@ -231,11 +246,23 @@ def load_board_definition(path: str | Path) -> BoardDefinition:
         if "x_mm" not in raw or "width_mm" not in raw or "thickness_mm" not in raw:
             raise ValueError(f"Station {index} requires x_mm, width_mm and thickness_mm")
         stations.append(BoardStation(**raw))
+    raw_profile = data.get("rocker_profile")
+    rocker_profile = None
+    if raw_profile is not None:
+        if not isinstance(raw_profile, list):
+            raise ValueError("rocker_profile must be a JSON array")
+        try:
+            rocker_profile = LongitudinalProfile(tuple(
+                LongitudinalProfilePoint(**point) for point in raw_profile
+            ))
+        except (TypeError, ValueError) as error:
+            raise ValueError(f"Invalid rocker_profile: {error}") from error
     return BoardDefinition(
         name=str(data.get("name", "Untitled board")),
         stations=tuple(stations),
         perimeter_samples=int(data.get("perimeter_samples", 48)),
         longitudinal_samples_per_interval=int(data.get("longitudinal_samples_per_interval", 8)),
+        rocker_profile=rocker_profile,
     )
 
 
