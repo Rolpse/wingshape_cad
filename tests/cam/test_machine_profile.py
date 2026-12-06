@@ -37,6 +37,24 @@ class MachineProfileTests(unittest.TestCase):
                 with self.assertRaises(MachineProfileError):
                     MachineProfile.from_dict(self.data)
 
+    def test_feed_unit_requires_explicit_linear_unit(self):
+        self.data["units"] = {"linear": None, "feed": "mm/min"}
+        with self.assertRaises(MachineProfileError):
+            MachineProfile.from_dict(self.data)
+
+    def test_huge_integer_profile_value_fails_with_profile_error(self):
+        self.data["motion"]["maximum_feed"] = 10 ** 10000
+        with self.assertRaises(MachineProfileError):
+            MachineProfile.from_dict(self.data)
+
+    def test_duplicate_json_keys_are_rejected(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "duplicate.json"
+            path.write_text('{"schema_version":"1.0.0","schema_version":"1.0.0"}', encoding="utf-8")
+            with self.assertRaises(MachineProfileError):
+                MachineProfile.load(path)
+
     def test_unknown_units_and_non_finite_feed_rejected(self):
         self.data["units"]["linear"] = "unknown"
         with self.assertRaises(MachineProfileError):
