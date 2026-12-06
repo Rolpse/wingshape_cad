@@ -221,6 +221,17 @@ class ShapeDocumentSchemaTests(unittest.TestCase):
         self.assertEqual(loaded["mirror_constraints"],doc["mirror_constraints"])
         self.assertEqual(validate_document(loaded),[])
 
+    def test_v02_malformed_mirror_anchor_vector_is_rejected_without_crashing(self):
+        doc=fixture("wingfoil-board-0.1.json"); doc["schema_version"]="0.2.0"
+        anchors=doc["curves"][0]["anchors"]
+        anchors[0].pop("incoming_handle")
+        doc["mirror_constraints"]=[{"id":"mc","curve_id":"curve-outline","enabled":True,"revision":0,
+          "axis":{"type":"board_centerline_y0"},"centerline_anchor_ids":[],
+          "anchor_pairs":[{"id":"p","left_anchor_id":anchors[0]["id"],"right_anchor_id":anchors[-1]["id"]}]}]
+        errors=validate_document(doc)
+        self.assertTrue(any("JSON Schema" in error for error in errors))
+        self.assertTrue(any("finite vec2 values" in error for error in errors))
+
     def test_v02_rejects_enabled_constraint_with_unpaired_outline_anchor(self):
         doc=fixture("wingfoil-board-0.1.json"); doc["schema_version"]="0.2.0"
         anchors=doc["curves"][0]["anchors"]
