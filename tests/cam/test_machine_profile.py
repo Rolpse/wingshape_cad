@@ -1,5 +1,6 @@
 import json
 import unittest
+import jsonschema
 from pathlib import Path
 
 from src.cam.machine_profile import MachineProfile, MachineProfileError
@@ -11,6 +12,25 @@ PROFILE = Path(__file__).parents[2] / "config" / "machines" / "mocnc-uno-estlcam
 class MachineProfileTests(unittest.TestCase):
     def setUp(self):
         self.data = json.loads(PROFILE.read_text(encoding="utf-8"))
+
+
+    def test_reference_profile_conforms_to_published_json_schema(self):
+        schema_path = PROFILE.parents[2] / "schemas" / "cam" / "machine-profile-1.0.0.schema.json"
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        jsonschema.Draft202012Validator.check_schema(schema)
+        jsonschema.validate(self.data, schema)
+
+    def test_json_schema_rejects_unknown_fields_and_partial_axis_limits(self):
+        schema_path = PROFILE.parents[2] / "schemas" / "cam" / "machine-profile-1.0.0.schema.json"
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        invalid = json.loads(json.dumps(self.data))
+        invalid["unexpected"] = True
+        with self.assertRaises(jsonschema.ValidationError):
+            jsonschema.validate(invalid, schema)
+        invalid = json.loads(json.dumps(self.data))
+        invalid["travel"]["X"]["minimum"] = 0
+        with self.assertRaises(jsonschema.ValidationError):
+            jsonschema.validate(invalid, schema)
 
     def test_reference_profile_keeps_unknown_values_unconfigured(self):
         profile = MachineProfile.load(PROFILE)
