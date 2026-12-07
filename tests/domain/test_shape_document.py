@@ -276,8 +276,7 @@ class ShapeDocumentSchemaTests(unittest.TestCase):
         outline=next(c for c in doc["curves"] if c["id"]==doc["board"]["outline_curve_id"])
         points=[[-100,-20],[100,-20],[100,20],[-100,20]]
         outline["anchors"]=[{"id":f"legacy-outline-{i}","position":p,"incoming_handle":p[:],"outgoing_handle":p[:],"continuity":"corner"} for i,p in enumerate(points)]
-        one=migrate_document_0_1_to_0_2(doc)
-        two=migrate_document_0_1_to_0_2(doc)
+        one=migrate_document_0_1_to_0_2(doc)        two=migrate_document_0_1_to_0_2(doc)
         self.assertEqual(one["schema_version"],"0.2.0")
         self.assertEqual(one["mirror_constraints"],two["mirror_constraints"])
         self.assertEqual(len(one["mirror_constraints"]),1)
@@ -342,6 +341,20 @@ class ShapeDocumentSchemaTests(unittest.TestCase):
         self.assertEqual(migrated["curves"],doc["curves"])
         self.assertTrue(any(item["code"]=="MIRROR_NOT_INFERRED"
                             for item in migrated["derived"]["validation"]))
+
+
+    def test_v02_malformed_centerline_anchor_vectors_are_rejected_without_crashing(self):
+        doc=fixture("wingfoil-board-0.1.json")
+        doc["schema_version"]="0.2.0"
+        anchors=doc["curves"][0]["anchors"]
+        anchors[0]["position"]=[0.0,0.0]
+        anchors[0]["incoming_handle"]=[-1.0,0.0]
+        anchors[0].pop("outgoing_handle")
+        doc["mirror_constraints"]=[{"id":"mc-centerline","curve_id":"curve-outline","enabled":True,"revision":0,
+          "axis":{"type":"board_centerline_y0"},"centerline_anchor_ids":[anchors[0]["id"]],
+          "anchor_pairs":[{"id":"pair-centerline","left_anchor_id":anchors[1]["id"],"right_anchor_id":anchors[-1]["id"]}]}]
+        errors=validate_document(doc)
+        self.assertTrue(any("centreline anchor" in error and "finite vec2" in error for error in errors))
 
 
 if __name__ == "__main__":
