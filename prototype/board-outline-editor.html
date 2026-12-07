@@ -81,6 +81,12 @@ const feedbackEl=document.getElementById('feedback');
 const coordinateInputs={anchorX:document.getElementById('anchorX'),anchorY:document.getElementById('anchorY'),inX:document.getElementById('inX'),inY:document.getElementById('inY'),outX:document.getElementById('outX'),outY:document.getElementById('outY')};
 let viewport={x:0,y:0,zoom:1,baseWidth:null,baseHeight:null};
 let idCounter=7;
+function allocateControlPointId(){
+ const used=new Set(model.anchors.map(a=>String(a.id)));
+ let candidate;
+ do{candidate='cp-'+(idCounter++);}while(used.has(candidate));
+ return candidate;
+}
 function fromOld(px,py,w,l){return {x:(px-450)*(w/420)*0.89340860393287,y:(py-297.5)*(l/465)}}
 function anchor(id,pos,inP,outP,mode){return {id:id,x:pos.x,y:pos.y,ix:inP.x,iy:inP.y,ox:outP.x,oy:outP.y,mode:mode}}
 function mirrorIndex(i,count){return (count-i)%count}
@@ -349,14 +355,14 @@ function splitSegmentAtHalf(a,b){
  const p=segmentPoints(a,b),q0=lerp(p[0],p[1],.5),q1=lerp(p[1],p[2],.5),q2=lerp(p[2],p[3],.5);
  const r0=lerp(q0,q1,.5),r1=lerp(q1,q2,.5),s=lerp(r0,r1,.5);
  a.ox=q0.x;a.oy=q0.y;b.ix=q2.x;b.iy=q2.y;
- return anchor('cp-'+(idCounter++),s,r0,r1,'smooth');
+ return anchor(allocateControlPointId(),s,r0,r1,'smooth');
 }
 document.getElementById('add').onclick=()=>{
  let best=-1,bestLength=-1;for(let i=0;i<model.anchors.length;i++){const n=(i+1)%model.anchors.length,l=segmentLength(model.anchors[i],model.anchors[n]);if(l>bestLength){bestLength=l;best=i}}
  pushUndo();const oldCount=model.anchors.length,start=model.anchors[best],end=model.anchors[(best+1)%oldCount],inserted=splitSegmentAtHalf(start,end);
  model.anchors.splice(best+1,0,inserted);
  const mirroredSegmentStartOld=(oldCount-(best+1))%oldCount,mirroredSegmentStart=mirroredSegmentStartOld+(mirroredSegmentStartOld>=best+1?1:0);
- const mirrored=anchor(inserted.id+'-mirror',point(-inserted.x,inserted.y),point(-inserted.ox,inserted.oy),point(-inserted.ix,inserted.iy),inserted.mode);
+ const mirrored=anchor(allocateControlPointId(),point(-inserted.x,inserted.y),point(-inserted.ox,inserted.oy),point(-inserted.ix,inserted.iy),inserted.mode);
  model.anchors.splice(mirroredSegmentStart+1,0,mirrored);
  syncSymmetryAt(model.anchors.indexOf(start),'out');syncSymmetryAt(model.anchors.indexOf(end),'in');selected=model.anchors.indexOf(inserted);
  feedbackEl.textContent='Zwei spiegelgleiche Kontrollpunkte eingefügt. Beide Kurvenhälften behalten ihre exakte ursprüngliche Bézier-Form.';draw();
