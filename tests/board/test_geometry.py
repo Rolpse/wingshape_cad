@@ -74,6 +74,43 @@ class BoardGeometryTests(unittest.TestCase):
         self.assertTrue(mesh.is_watertight)
         self.assertGreater(mesh.volume_litres, 0)
 
+    def test_rocker_displacement_matches_profile_at_every_mesh_vertex(self):
+        default = default_board_definition()
+        base = BoardDefinition(default.name, default.stations, 48, 8)
+        profile = LongitudinalProfile((
+            LongitudinalProfilePoint(-800.0, 7.5, -0.01),
+            LongitudinalProfilePoint(-250.0, 18.0, 0.025),
+            LongitudinalProfilePoint(300.0, 4.0, -0.012),
+            LongitudinalProfilePoint(800.0, 11.0, 0.0),
+        ))
+        raised = BoardDefinition(
+            base.name, base.stations, 48, 8, rocker_profile=profile
+        )
+        baseline_mesh = generate_board_mesh(base)
+        rocker_mesh = generate_board_mesh(raised)
+        self.assertEqual(len(baseline_mesh.vertices), len(rocker_mesh.vertices))
+
+        deviations = []
+        for baseline, actual in zip(baseline_mesh.vertices, rocker_mesh.vertices):
+            self.assertAlmostEqual(actual[0], baseline[0], places=10)
+            self.assertAlmostEqual(actual[1], baseline[1], places=10)
+            expected_dz = profile.evaluate(actual[0])
+            deviations.append(abs((actual[2] - baseline[2]) - expected_dz))
+
+        # Includes every perimeter vertex and both cap-centre vertices.
+        self.assertLessEqual(max(deviations), 1e-8)
+        self.assertTrue(rocker_mesh.is_watertight)
+        self.assertGreater(rocker_mesh.volume_litres, 0)
+
+        # The longitudinal offset must not break transverse symmetry.
+        n = raised.perimeter_samples
+        ring_count = (len(rocker_mesh.vertices) - 2) // n
+        for ring in range(ring_count):
+            vertices = rocker_mesh.vertices[ring * n:(ring + 1) * n]
+            for left, right in zip(vertices[1:n // 2], reversed(vertices[n // 2 + 1:])):
+                self.assertAlmostEqual(left[1], -right[1], places=8)
+                self.assertAlmostEqual(left[2], right[2], places=8)
+
     def test_rocker_profile_must_cover_board_domain(self):
         base = default_board_definition()
         profile = LongitudinalProfile((
