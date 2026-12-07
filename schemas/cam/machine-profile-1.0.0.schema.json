@@ -1,0 +1,319 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Rolpse/wingshape_cad/blob/main/schemas/cam/machine-profile-1.0.0.schema.json",
+  "title": "SurfWing CAD machine profile 1.0.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "machine_id",
+    "description",
+    "kinematics",
+    "controller",
+    "units",
+    "travel",
+    "motion",
+    "spindle",
+    "safety"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "machine_id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "description": {
+      "type": "string"
+    },
+    "kinematics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "axis_count",
+        "axes",
+        "rotary_axes"
+      ],
+      "properties": {
+        "axis_count": {
+          "const": 3
+        },
+        "axes": {
+          "const": [
+            "X",
+            "Y",
+            "Z"
+          ]
+        },
+        "rotary_axes": {
+          "const": false
+        }
+      }
+    },
+    "controller": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "board",
+        "firmware_mode",
+        "estlcam_version"
+      ],
+      "properties": {
+        "board": {
+          "const": "Arduino UNO"
+        },
+        "firmware_mode": {
+          "const": "Estlcam"
+        },
+        "estlcam_version": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        }
+      }
+    },
+    "units": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "linear",
+        "feed"
+      ],
+      "properties": {
+        "linear": {
+          "enum": [
+            "mm",
+            "inch",
+            null
+          ]
+        },
+        "feed": {
+          "enum": [
+            "mm/min",
+            "inch/min",
+            null
+          ]
+        }
+      }
+    },
+    "travel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "X",
+        "Y",
+        "Z"
+      ],
+      "properties": {
+        "X": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "minimum",
+            "maximum"
+          ],
+          "properties": {
+            "minimum": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "maximum": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "oneOf": [
+            {
+              "properties": {
+                "minimum": {
+                  "type": "null"
+                },
+                "maximum": {
+                  "type": "null"
+                }
+              }
+            },
+            {
+              "properties": {
+                "minimum": {
+                  "type": "number"
+                },
+                "maximum": {
+                  "type": "number"
+                }
+              }
+            }
+          ]
+        },
+        "Y": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "minimum",
+            "maximum"
+          ],
+          "properties": {
+            "minimum": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "maximum": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "oneOf": [
+            {
+              "properties": {
+                "minimum": {
+                  "type": "null"
+                },
+                "maximum": {
+                  "type": "null"
+                }
+              }
+            },
+            {
+              "properties": {
+                "minimum": {
+                  "type": "number"
+                },
+                "maximum": {
+                  "type": "number"
+                }
+              }
+            }
+          ]
+        },
+        "Z": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "minimum",
+            "maximum"
+          ],
+          "properties": {
+            "minimum": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "maximum": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "oneOf": [
+            {
+              "properties": {
+                "minimum": {
+                  "type": "null"
+                },
+                "maximum": {
+                  "type": "null"
+                }
+              }
+            },
+            {
+              "properties": {
+                "minimum": {
+                  "type": "number"
+                },
+                "maximum": {
+                  "type": "number"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "motion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rapid_supported",
+        "linear_supported",
+        "arc_supported",
+        "maximum_feed"
+      ],
+      "properties": {
+        "rapid_supported": {
+          "const": true
+        },
+        "linear_supported": {
+          "const": true
+        },
+        "arc_supported": {
+          "const": false
+        },
+        "maximum_feed": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "spindle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "configured",
+        "maximum_rpm",
+        "control_word_output_verified"
+      ],
+      "properties": {
+        "configured": {
+          "type": "boolean"
+        },
+        "maximum_rpm": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "exclusiveMinimum": 0
+        },
+        "control_word_output_verified": {
+          "type": "boolean"
+        }
+      }
+    },
+    "safety": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "machine_calibration_verified",
+        "work_zero_procedure_verified",
+        "operator_release_required"
+      ],
+      "properties": {
+        "machine_calibration_verified": {
+          "type": "boolean"
+        },
+        "work_zero_procedure_verified": {
+          "type": "boolean"
+        },
+        "operator_release_required": {
+          "const": true
+        }
+      }
+    }
+  }
+}
