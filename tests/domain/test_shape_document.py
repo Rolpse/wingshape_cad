@@ -307,5 +307,44 @@ class ShapeDocumentSchemaTests(unittest.TestCase):
         self.assertTrue(any("anchor" in e and "reused" in e for e in errs))
 
 
+    def test_v01_migration_preserves_centerline_anchors_as_explicit_constraints(self):
+        from src.domain.shape_document import migrate_document_0_1_to_0_2
+        doc=fixture("surfboard-0.1.json")
+        outline=next(c for c in doc["curves"] if c["id"]==doc["board"]["outline_curve_id"])
+        points=[[0,0],[100,-20],[200,0],[100,20]]
+        outline["anchors"]=[
+            {"id":f"centerline-outline-{i}","position":p,"incoming_handle":p[:],
+             "outgoing_handle":p[:],"continuity":"corner"}
+            for i,p in enumerate(points)
+        ]
+        migrated=migrate_document_0_1_to_0_2(doc)
+        constraint=migrated["mirror_constraints"][0]
+        self.assertEqual(set(constraint["centerline_anchor_ids"],
+                             {"centerline-outline-0","centerline-outline-2"})
+                         if False else set(constraint["centerline_anchor_ids"]),
+                         {"centerline-outline-0","centerline-outline-2"})
+        self.assertEqual(len(constraint["anchor_pairs"]),1)
+        self.assertEqual(validate_document(migrated),[])
+
+    def test_v01_migration_rejects_non_unique_near_duplicate_mirror_candidates(self):
+        from src.domain.shape_document import migrate_document_0_1_to_0_2
+        doc=fixture("surfboard-0.1.json")
+        outline=next(c for c in doc["curves"] if c["id"]==doc["board"]["outline_curve_id"])
+        # The lower-left anchor has two distinct upper-right candidates within 0.01 mm.
+        # The polygon remains non-degenerate; migration must not guess which one is its partner.
+        points=[[-100,-20],[100,-20],[100,20],[99.995,20.001],[-100,20]]
+        original=[
+            {"id":f"ambiguous-outline-{i}","position":p,"incoming_handle":p[:],
+             "outgoing_handle":p[:],"continuity":"corner"}
+            for i,p in enumerate(points)
+        ]
+        outline["anchors"]=copy.deepcopy(original)
+        migrated=migrate_document_0_1_to_0_2(doc,residual_tolerance_mm=0.01)
+        self.assertEqual(migrated["mirror_constraints"],[])
+        self.assertEqual(migrated["curves"],doc["curves"])
+        self.assertTrue(any(item["code"]=="MIRROR_NOT_INFERRED"
+                            for item in migrated["derived"]["validation"]))
+
+
 if __name__ == "__main__":
     unittest.main()
