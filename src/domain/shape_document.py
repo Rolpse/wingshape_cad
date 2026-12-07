@@ -246,8 +246,7 @@ def validate_document(document: dict[str, Any], *, use_json_schema: bool = True)
             errors.append(f"curve {cid}: missing frame reference {fid}")
 
     for frame in frames if isinstance(frames,list) else []:
-        if not isinstance(frame,dict): continue
-        fid=frame.get("id")
+        if not isinstance(frame,dict): continue        fid=frame.get("id")
         origin, axes=frame.get("origin_mm"),frame.get("basis_axes")
         if not (isinstance(origin,list) and len(origin)==3 and isinstance(axes,list) and len(axes)==3):
             errors.append(f"frame {fid}: origin/basis shape invalid"); continue
@@ -416,8 +415,17 @@ def validate_document(document: dict[str, Any], *, use_json_schema: bool = True)
                     if aid in local_center or aid in centerline_anchors: errors.append(f"mirror constraint {cid}: duplicate centreline anchor {aid}")
                     local_center.add(aid); centerline_anchors.add(aid)
                     a=anchors.get(aid)
-                    if a and any(abs(v[1])>1e-9 for v in (a["position"],a["incoming_handle"],a["outgoing_handle"])):
-                        errors.append(f"mirror constraint {cid}: centreline anchor {aid} and handles must lie on Y=0")
+                    if a:
+                        vectors=(a.get("position"),a.get("incoming_handle"),a.get("outgoing_handle"))
+                        valid_centerline_vectors=all(
+                            isinstance(vector,list) and len(vector)==2
+                            and all(isinstance(value,(int,float)) and math.isfinite(value) for value in vector)
+                            for vector in vectors
+                        )
+                        if not valid_centerline_vectors:
+                            errors.append(f"mirror constraint {cid}: centreline anchor {aid} position and handles must be finite vec2 values")
+                        elif any(abs(vector[1])>1e-9 for vector in vectors):
+                            errors.append(f"mirror constraint {cid}: centreline anchor {aid} and handles must lie on Y=0")
                 local_used=set()
                 for pair in constraint.get("anchor_pairs",[]):
                     if not isinstance(pair,dict): errors.append(f"mirror constraint {cid}: pair must be object"); continue
@@ -515,7 +523,6 @@ def validate_document(document: dict[str, Any], *, use_json_schema: bool = True)
             if prop.get("name")=="volume_mm3" and isinstance(prop.get("value"),(int,float)) and prop["value"]<=0:
                 errors.append("derived solid volume must be positive")
     return errors
-
 
 def validate_shape_document(document: dict[str, Any]) -> None:
     errors=validate_document(document)
