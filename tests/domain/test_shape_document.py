@@ -319,9 +319,7 @@ class ShapeDocumentSchemaTests(unittest.TestCase):
         ]
         migrated=migrate_document_0_1_to_0_2(doc)
         constraint=migrated["mirror_constraints"][0]
-        self.assertEqual(set(constraint["centerline_anchor_ids"],
-                             {"centerline-outline-0","centerline-outline-2"})
-                         if False else set(constraint["centerline_anchor_ids"]),
+        self.assertEqual(set(constraint["centerline_anchor_ids"]),
                          {"centerline-outline-0","centerline-outline-2"})
         self.assertEqual(len(constraint["anchor_pairs"]),1)
         self.assertEqual(validate_document(migrated),[])
