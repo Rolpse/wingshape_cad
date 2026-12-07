@@ -344,3 +344,16 @@ test('adjacent duplicate anchors are rejected as degenerate geometry', () => {
   app.redraw();
   assert.equal(app.element('export').disabled, true);
 });
+
+test('inserted control-point IDs remain unique when imported IDs overlap the counter', () => {
+  const app = createHarness();
+  app.model().anchors[1].id = 'cp-7';
+  vm.runInContext('idCounter=7', app.context);
+  app.element('add').onclick();
+  const ids = app.model().anchors.map(anchor => anchor.id);
+  assert.equal(new Set(ids).size, ids.length, 'all control-point IDs must be unique after insertion');
+  assert.ok(ids.includes('cp-7'), 'the imported stable ID must be preserved');
+  assert.ok(ids.includes('cp-8'), 'allocator must skip the imported cp-7 identifier');
+  assert.ok(ids.includes('cp-9'), 'the mirrored point must receive its own collision-free ID');
+  assertSymmetric(app.model().anchors);
+});
