@@ -69,3 +69,18 @@ Before any machine use, the operator must measure and enter travel limits, confi
 3. Tighten NC lexical/parser behavior with explicit safe fixtures (comments, line numbers, signed decimals, duplicate words, unknown words, malformed numeric forms).
 4. Add machine-profile-driven unit and per-axis limit tests without inventing measured values.
 5. Only after measured machine and stock/tool data exist, specify stock/fixture/tool models and collision/rest-material requirements. No toolpath output before geometry and machine configuration gates pass.
+
+
+## Versioned JSON Schema gate
+
+The machine-profile 1.0.0 shape is now also published as
+`schemas/cam/machine-profile-1.0.0.schema.json` using JSON Schema Draft 2020-12.
+The schema rejects unknown properties, unsupported controller/kinematics declarations,
+partial per-axis limit pairs, and non-positive configured feed/RPM values. The Python
+loader remains the semantic authority for cross-field constraints that JSON Schema
+does not conveniently express here (for example, minimum < maximum and matching
+linear/feed units). Tests validate the reference profile against the published schema
+and exercise rejection of unknown fields and partial axis limits.
+
+This schema validates configuration structure only. It does not establish that any
+machine value is measured, correct, calibrated, or safe.
