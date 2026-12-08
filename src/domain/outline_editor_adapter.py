@@ -165,9 +165,12 @@ def merge_outline_into_shape_document(
     for i, raw in enumerate(raw_anchors):
         if not isinstance(raw, dict):
             raise ValueError(f"anchor {i} must be an object")
-        source_id = str(raw.get("id", "")).strip()
+        raw_id = raw.get("id")
+        if not isinstance(raw_id, str):
+            raise ValueError(f"anchor {i} id must be a non-empty string")
+        source_id = raw_id.strip()
         if not source_id:
-            raise ValueError(f"anchor {i} is missing a stable id")
+            raise ValueError(f"anchor {i} id must be a non-empty string")
         if source_id in seen_ids:
             raise ValueError(f"duplicate outline anchor id {source_id!r}")
         seen_ids.add(source_id)
