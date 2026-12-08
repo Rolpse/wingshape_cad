@@ -176,6 +176,14 @@ class OutlineEditorAdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "non-finite"):
             merge_outline_into_shape_document(outline, copy.deepcopy(TEMPLATE))
 
+    def test_anchor_ids_must_be_non_empty_strings(self):
+        for invalid_id in (None, 17, True, "", "   "):
+            outline = outline_fixture()
+            outline["anchors"][1]["id"] = invalid_id
+            with self.subTest(invalid_id=invalid_id):
+                with self.assertRaisesRegex(ValueError, "id must be a non-empty string"):
+                    merge_outline_into_shape_document(outline, copy.deepcopy(TEMPLATE))
+
 
 if __name__ == "__main__":
     unittest.main()
