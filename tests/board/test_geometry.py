@@ -190,6 +190,37 @@ class BoardGeometryTests(unittest.TestCase):
                 BoardStation(1, 0, 10),
             ))
 
+    def test_rocker_mesh_ring_secants_match_analytic_local_slope(self):
+        default = default_board_definition()
+        base = BoardDefinition(default.name, default.stations, 48, 16)
+        profile = LongitudinalProfile((
+            LongitudinalProfilePoint(-800.0, 7.5, -0.01),
+            LongitudinalProfilePoint(-250.0, 18.0, 0.025),
+            LongitudinalProfilePoint(300.0, 4.0, -0.012),
+            LongitudinalProfilePoint(800.0, 11.0, 0.0),
+        ))
+        raised = BoardDefinition(
+            base.name, base.stations, 48, 16, rocker_profile=profile
+        )
+        baseline_mesh = generate_board_mesh(base)
+        rocker_mesh = generate_board_mesh(raised)
+        n = raised.perimeter_samples
+        ring_count = (len(rocker_mesh.vertices) - 2) // n
+        slope_errors = []
+        for ring in range(ring_count - 1):
+            a = rocker_mesh.vertices[ring * n]
+            b = rocker_mesh.vertices[(ring + 1) * n]
+            base_a = baseline_mesh.vertices[ring * n]
+            base_b = baseline_mesh.vertices[(ring + 1) * n]
+            dx = b[0] - a[0]
+            self.assertGreater(dx, 0.0)
+            measured_slope = ((b[2] - base_b[2]) - (a[2] - base_a[2])) / dx
+            midpoint_x = (a[0] + b[0]) / 2.0
+            slope_errors.append(abs(measured_slope - profile.derivative(midpoint_x)))
+        # The mesh secant approximates the analytic tangent over each interval.
+        # This bound is in dimensionless dz/dx, not millimetres.
+        self.assertLess(max(slope_errors), 2e-3)
+
 
 if __name__ == "__main__":
     unittest.main()
