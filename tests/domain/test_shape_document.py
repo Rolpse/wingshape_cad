@@ -276,7 +276,8 @@ class ShapeDocumentSchemaTests(unittest.TestCase):
         outline=next(c for c in doc["curves"] if c["id"]==doc["board"]["outline_curve_id"])
         points=[[-100,-20],[100,-20],[100,20],[-100,20]]
         outline["anchors"]=[{"id":f"legacy-outline-{i}","position":p,"incoming_handle":p[:],"outgoing_handle":p[:],"continuity":"corner"} for i,p in enumerate(points)]
-        one=migrate_document_0_1_to_0_2(doc)        two=migrate_document_0_1_to_0_2(doc)
+        one=migrate_document_0_1_to_0_2(doc)
+        two=migrate_document_0_1_to_0_2(doc)
         self.assertEqual(one["schema_version"],"0.2.0")
         self.assertEqual(one["mirror_constraints"],two["mirror_constraints"])
         self.assertEqual(len(one["mirror_constraints"]),1)
