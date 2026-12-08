@@ -14,7 +14,7 @@ import re
 from typing import Mapping
 
 
-_NUMBER = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)"
+_NUMBER = r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)"
 _TOKEN_RE = re.compile(rf"([A-Za-z])({_NUMBER})")
 _ALLOWED_WORDS = {"N", "G", "X", "Y", "Z", "F", "S"}
 _SUPPORTED_MOTION = {"0", "00", "1", "01"}
@@ -105,7 +105,7 @@ class EstlcamNCValidator:
             if any(len(values) > 1 for values in words.values()):
                 report.errors.append(f"line {line_no}: duplicate address word")
                 continue
-            if "N" in words and not words["N"][0].isdigit():
+            if "N" in words and not re.fullmatch(r"[0-9]+", words["N"][0]):
                 report.errors.append(f"line {line_no}: line number N must be an integer")
             if "S" in words and not self.allow_spindle_words:
                 report.errors.append(f"line {line_no}: spindle word S disabled in draft machine profile")

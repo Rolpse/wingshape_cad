@@ -84,3 +84,10 @@ and exercise rejection of unknown fields and partial axis limits.
 
 This schema validates configuration structure only. It does not establish that any
 machine value is measured, correct, calibrated, or safe.
+
+
+## NC lexical hardening follow-up
+
+The static parser accepts ASCII decimal digits only. Unicode digit lookalikes are rejected rather than being passed to Python numeric conversion. Optional N line numbers must be unsigned ASCII integer tokens; signed and decimal forms are rejected. Numeric overflow in coordinate and feed tokens is rejected by the existing finite-value checks.
+
+These checks are parser-syntax safeguards only. They do not prove compatibility with every Estlcam version or controller dialect.

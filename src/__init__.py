@@ -1,1 +1,0 @@
-"""SurfWing CAD package."""

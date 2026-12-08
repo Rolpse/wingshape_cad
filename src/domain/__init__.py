@@ -1,1 +1,0 @@
-"""SurfWing domain model package."""
