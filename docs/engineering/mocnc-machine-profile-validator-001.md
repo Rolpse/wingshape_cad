@@ -91,3 +91,8 @@ machine value is measured, correct, calibrated, or safe.
 The static parser accepts ASCII decimal digits only. Unicode digit lookalikes are rejected rather than being passed to Python numeric conversion. Optional N line numbers must be unsigned ASCII integer tokens; signed and decimal forms are rejected. Numeric overflow in coordinate and feed tokens is rejected by the existing finite-value checks.
 
 These checks are parser-syntax safeguards only. They do not prove compatibility with every Estlcam version or controller dialect.
+
+
+## Numeric underflow hardening (2026-12-09)
+
+The NC numeric conversion path now rejects non-zero decimal tokens that underflow to IEEE-754 `0.0`, in addition to rejecting infinities/overflow. This avoids silently changing a tiny non-zero coordinate or feed into an exact zero during parsing. Regression tests cover both coordinate and feed underflow using deterministic decimal fixtures. This remains syntax/numeric validation only; it is not a machine-safety claim.
