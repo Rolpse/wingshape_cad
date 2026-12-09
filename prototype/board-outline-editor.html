@@ -439,20 +439,41 @@ document.getElementById('export').onclick=()=>{
  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');
  link.href=url;link.download='surfwing-outline-mm.json';link.click();URL.revokeObjectURL(url);
 };
+function parseImportedOutline(data){
+ if(!data||typeof data!=='object'||Array.isArray(data))throw new Error('JSON muss ein Outline-Dokumentobjekt enthalten.');
+ if(data.document_type!=='surfwing.outline')throw new Error('Nicht unterstützter Dokumenttyp.');
+ if(data.schema_version!=='0.2.0')throw new Error('Nicht unterstützte Outline-Schemaversion; erwartet wird 0.2.0.');
+ if(data.units!=='mm'||data.closed!==true)throw new Error('Import erwartet eine geschlossene Kontur in Millimetern.');
+ if(typeof data.length_mm!=='number'||!Number.isFinite(data.length_mm)||data.length_mm<500||data.length_mm>4000)throw new Error('length_mm muss eine endliche Zahl zwischen 500 und 4000 sein.');
+ if(typeof data.width_mm!=='number'||!Number.isFinite(data.width_mm)||data.width_mm<100||data.width_mm>1200)throw new Error('width_mm muss eine endliche Zahl zwischen 100 und 1200 sein.');
+ if(!Array.isArray(data.anchors)||data.anchors.length<4||data.anchors.length%2!==0)throw new Error('Eine symmetrische Draufsicht benötigt mindestens vier Anker und eine gerade Anzahl von Kontrollpunkten.');
+ const ids=new Set();
+ const imported=data.anchors.map((a,i)=>{
+  if(!a||typeof a!=='object'||Array.isArray(a))throw new Error('Anker '+i+' muss ein Objekt sein.');
+  if(typeof a.id!=='string'||!a.id.trim()||a.id!==a.id.trim())throw new Error('Ungültige oder leere ID bei Anker '+i+'.');
+  if(ids.has(a.id))throw new Error('Doppelte Kontrollpunkt-ID: '+a.id+'.');
+  ids.add(a.id);
+  for(const [label,pair] of [['position',a.position],['incoming_handle',a.incoming_handle],['outgoing_handle',a.outgoing_handle]]){
+   if(!Array.isArray(pair)||pair.length!==2||!pair.every(v=>typeof v==='number'&&Number.isFinite(v)))throw new Error('Ungültige numerische '+label+' bei Anker '+i+'.');
+  }
+  if(!['corner','smooth','symmetric'].includes(a.continuity))throw new Error('Ungültiger Kontinuitätsmodus bei Anker '+i+'.');
+  return anchor(a.id,point(a.position[0],a.position[1]),point(a.incoming_handle[0],a.incoming_handle[1]),point(a.outgoing_handle[0],a.outgoing_handle[1]),a.continuity);
+ });
+ const candidate={name:typeof data.name==='string'&&data.name.trim()?data.name:'Imported board',units:'mm',closed:true,length_mm:data.length_mm,width_mm:data.width_mm,anchors:imported};
+ const previous=model;
+ try{model=candidate;const result=validateOutline();if(!result.valid)throw new Error('Importkontur ungültig: '+result.reason);}
+ finally{model=previous;}
+ return candidate;
+}
 document.getElementById('import').onclick=()=>document.getElementById('file').click();
 document.getElementById('file').onchange=evt=>{
  const file=evt.target.files[0];if(!file)return;
  const reader=new FileReader();reader.onload=()=>{
   try{
-   const data=JSON.parse(reader.result);if(!Array.isArray(data.anchors)||data.anchors.length<4||data.anchors.length%2!==0)throw new Error('Eine symmetrische Draufsicht benötigt mindestens vier Anker und eine gerade Anzahl von Kontrollpunkten.');
-   if(data.units!=='mm')throw new Error('Import erwartet Koordinaten in Millimetern (units = mm).');
-   const imported=data.anchors.map((a,i)=>{
-    const values=[...(a.position||[]),...(a.incoming_handle||[]),...(a.outgoing_handle||[])];
-    if(values.length!==6||!values.every(Number.isFinite))throw new Error('Ungültige Koordinaten bei Anker '+i+'.');
-    return anchor(String(a.id||('import-'+i)),point(a.position[0],a.position[1]),point(a.incoming_handle[0],a.incoming_handle[1]),point(a.outgoing_handle[0],a.outgoing_handle[1]),['corner','smooth','symmetric'].includes(a.continuity)?a.continuity:'corner');
-   });
-   pushUndo();model={name:data.name||'Imported board',units:'mm',closed:true,length_mm:Number(data.length_mm)||1600,width_mm:Number(data.width_mm)||520,anchors:imported};
-   enforceModelSymmetry(model);selected=0;viewport={x:0,y:0,zoom:1,baseWidth:null,baseHeight:null};lengthInput.value=model.length_mm;widthInput.value=model.width_mm;feedbackEl.textContent='Kontur aus JSON geladen und an der Mittellinie symmetrisch ausgerichtet.';draw();
+   const candidate=parseImportedOutline(JSON.parse(reader.result));
+   pushUndo();model=candidate;selected=0;viewport={x:0,y:0,zoom:1,baseWidth:null,baseHeight:null};
+   lengthInput.value=model.length_mm;widthInput.value=model.width_mm;
+   feedbackEl.textContent='Kontur aus JSON geladen und validiert.';draw();
   }catch(err){feedbackEl.textContent='Importfehler: '+err.message}
  };
  reader.readAsText(file);evt.target.value='';
