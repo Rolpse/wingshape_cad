@@ -70,6 +70,15 @@ class EstlcamNCValidatorTests(unittest.TestCase):
             with self.subTest(line=line):
                 self.assertFalse(self.validator.validate(line).ok)
 
+    def test_rejects_numeric_underflow_in_feed_and_coordinates(self):
+        tiny_nonzero = "0." + "0" * 400 + "1"
+        for line in (f"G01 X0 Y0 Z0 F{tiny_nonzero}",
+                     f"G00 X{tiny_nonzero} Y0 Z0"):
+            with self.subTest(line=line):
+                report = self.validator.validate(line)
+                self.assertFalse(report.ok)
+                self.assertTrue(any("representable" in error for error in report.errors))
+
     def test_rejects_empty_program(self):
         self.assertFalse(self.validator.validate("  \n ").ok)
 
