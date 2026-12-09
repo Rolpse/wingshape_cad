@@ -14,7 +14,7 @@ import re
 from typing import Mapping
 
 
-_NUMBER = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)"
+_NUMBER = r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)"
 _TOKEN_RE = re.compile(rf"([A-Za-z])({_NUMBER})")
 _ALLOWED_WORDS = {"N", "G", "X", "Y", "Z", "F", "S"}
 _SUPPORTED_MOTION = {"0", "00", "1", "01"}
@@ -24,6 +24,11 @@ _SUPPORTED_MOTION = {"0", "00", "1", "01"}
 class AxisLimit:
     minimum: float
     maximum: float
+
+    def __post_init__(self) -> None:
+        if (not math.isfinite(self.minimum) or not math.isfinite(self.maximum)
+                or self.minimum >= self.maximum):
+            raise ValueError("axis limits must be finite and minimum < maximum")
 
 
 @dataclass
@@ -43,13 +48,27 @@ class EstlcamNCValidator:
 
     def __init__(self, *, expected_unit: str | None = None,
                  axis_limits: Mapping[str, AxisLimit] | None = None,
+                 maximum_feed: float | None = None,
                  allow_arcs: bool = False, allow_spindle_words: bool = False) -> None:
         if expected_unit not in (None, "mm", "inch"):
             raise ValueError("expected_unit must be 'mm', 'inch', or None")
         self.expected_unit = expected_unit
         self.axis_limits = dict(axis_limits or {})
+        if maximum_feed is not None and (not math.isfinite(maximum_feed) or maximum_feed <= 0):
+            raise ValueError("maximum_feed must be finite and > 0")
+        self.maximum_feed = maximum_feed
         self.allow_arcs = allow_arcs
         self.allow_spindle_words = allow_spindle_words
+
+    @staticmethod
+    def _parse_finite_number(token: str) -> float:
+        """Parse an ASCII decimal without silently accepting overflow/underflow."""
+        value = float(token)
+        if not math.isfinite(value):
+            raise ValueError("numeric value overflows floating-point range")
+        if value == 0.0 and any(char in "123456789" for char in token):
+            raise ValueError("non-zero numeric value underflows floating-point range")
+        return value
 
     @staticmethod
     def _strip_comment(line: str) -> str:
@@ -96,14 +115,20 @@ class EstlcamNCValidator:
             if any(len(values) > 1 for values in words.values()):
                 report.errors.append(f"line {line_no}: duplicate address word")
                 continue
-            if "N" in words and not words["N"][0].isdigit():
+            if "N" in words and not re.fullmatch(r"[0-9]+", words["N"][0]):
                 report.errors.append(f"line {line_no}: line number N must be an integer")
             if "S" in words and not self.allow_spindle_words:
                 report.errors.append(f"line {line_no}: spindle word S disabled in draft machine profile")
             if "F" in words:
-                feed = float(words["F"][0])
-                if not math.isfinite(feed) or feed <= 0:
-                    report.errors.append(f"line {line_no}: feed F must be finite and > 0")
+                try:
+                    feed = self._parse_finite_number(words["F"][0])
+                except ValueError:
+                    report.errors.append(f"line {line_no}: feed F must be finite and representable")
+                else:
+                    if feed <= 0:
+                        report.errors.append(f"line {line_no}: feed F must be finite and > 0")
+                    elif self.maximum_feed is not None and feed > self.maximum_feed:
+                        report.errors.append(f"line {line_no}: feed F={feed:g} exceeds configured maximum {self.maximum_feed:g}")
             g_values = words.get("G", [])
             if len(g_values) != 1:
                 report.errors.append(f"line {line_no}: exactly one explicit G00 or G01 is required per motion line")
@@ -120,9 +145,10 @@ class EstlcamNCValidator:
                 report.errors.append(f"line {line_no}: motion requires at least one XYZ coordinate")
                 continue
             for axis in axes:
-                value = float(words[axis][0])
-                if not math.isfinite(value):
-                    report.errors.append(f"line {line_no}: {axis} coordinate is not finite")
+                try:
+                    value = self._parse_finite_number(words[axis][0])
+                except ValueError:
+                    report.errors.append(f"line {line_no}: {axis} coordinate is not finite and representable")
                     continue
                 position[axis] = value
                 limit = self.axis_limits.get(axis)

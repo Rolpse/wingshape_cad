@@ -51,6 +51,34 @@ class EstlcamNCValidatorTests(unittest.TestCase):
             with self.subTest(feed=feed):
                 self.assertFalse(self.validator.validate(f"G01 X10 Y0 Z0 {feed}").ok)
 
+
+    def test_rejects_non_ascii_digits_in_nc_words(self):
+        for line in ("G01 X١ Y0 Z0", "G01 X0 Y0 Z0 F١٠٠"):
+            with self.subTest(line=line):
+                self.assertFalse(self.validator.validate(line).ok)
+
+    def test_rejects_decimal_or_signed_line_numbers(self):
+        for line in ("N1.0 G00 X0", "N+10 G00 X0", "N-1 G00 X0"):
+            with self.subTest(line=line):
+                report = self.validator.validate(line)
+                self.assertFalse(report.ok)
+                self.assertTrue(any("line number N must be an integer" in e for e in report.errors))
+
+    def test_rejects_numeric_overflow_in_feed_and_coordinates(self):
+        for line in ("G01 X0 Y0 Z0 F" + "9" * 400,
+                     "G00 X" + "9" * 400 + " Y0 Z0"):
+            with self.subTest(line=line):
+                self.assertFalse(self.validator.validate(line).ok)
+
+    def test_rejects_numeric_underflow_in_feed_and_coordinates(self):
+        tiny_nonzero = "0." + "0" * 400 + "1"
+        for line in (f"G01 X0 Y0 Z0 F{tiny_nonzero}",
+                     f"G00 X{tiny_nonzero} Y0 Z0"):
+            with self.subTest(line=line):
+                report = self.validator.validate(line)
+                self.assertFalse(report.ok)
+                self.assertTrue(any("representable" in error for error in report.errors))
+
     def test_rejects_empty_program(self):
         self.assertFalse(self.validator.validate("  \n ").ok)
 
