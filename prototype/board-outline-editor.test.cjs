@@ -358,7 +358,12 @@ test('inserted control-point IDs remain unique when imported IDs overlap the cou
   assertSymmetric(app.model().anchors);
 });
 
-function parseInApp(app, data) {\n  const encoded = JSON.stringify(data);\n  return JSON.parse(JSON.stringify(vm.runInContext('parseImportedOutline(' + encoded + ')', app.context)));\n}\n\nfunction exportedOutline(app) {
+function parseInApp(app, data) {
+  const encoded = JSON.stringify(data);
+  return JSON.parse(JSON.stringify(vm.runInContext('parseImportedOutline(' + encoded + ')', app.context)));
+}
+
+function exportedOutline(app) {
   const model = app.model();
   return {
     document_type: 'surfwing.outline',
