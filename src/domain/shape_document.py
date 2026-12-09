@@ -246,7 +246,8 @@ def validate_document(document: dict[str, Any], *, use_json_schema: bool = True)
             errors.append(f"curve {cid}: missing frame reference {fid}")
 
     for frame in frames if isinstance(frames,list) else []:
-        if not isinstance(frame,dict): continue        fid=frame.get("id")
+        if not isinstance(frame,dict): continue
+        fid=frame.get("id")
         origin, axes=frame.get("origin_mm"),frame.get("basis_axes")
         if not (isinstance(origin,list) and len(origin)==3 and isinstance(axes,list) and len(axes)==3):
             errors.append(f"frame {fid}: origin/basis shape invalid"); continue
