@@ -357,3 +357,60 @@ test('inserted control-point IDs remain unique when imported IDs overlap the cou
   assert.ok(ids.includes('cp-9'), 'the mirrored point must receive its own collision-free ID');
   assertSymmetric(app.model().anchors);
 });
+
+function exportedOutline(app) {
+  const model = app.model();
+  return {
+    document_type: 'surfwing.outline',
+    schema_version: '0.2.0',
+    name: model.name,
+    units: 'mm',
+    closed: true,
+    length_mm: model.length_mm,
+    width_mm: model.width_mm,
+    anchors: model.anchors.map(a => ({
+      id: a.id,
+      position: [a.x, a.y],
+      incoming_handle: [a.ix, a.iy],
+      outgoing_handle: [a.ox, a.oy],
+      continuity: a.mode
+    }))
+  };
+}
+
+test('JSON import parser accepts a valid exported outline without changing its geometry', () => {
+  const app = createHarness();
+  const data = exportedOutline(app);
+  const parsed = vm.runInContext('parseImportedOutline(data)', vm.createContext({ ...app.context, data }));
+  assert.equal(parsed.anchors.length, 6);
+  assert.deepEqual(parsed.anchors.map(a => a.id), data.anchors.map(a => a.id));
+  assertSymmetric(parsed.anchors);
+});
+
+test('JSON import rejects unsupported schema, invalid dimensions, malformed coordinates and duplicate IDs', () => {
+  const app = createHarness();
+  const base = exportedOutline(app);
+  const invalidCases = [
+    ['schema version', d => { d.schema_version = '0.1.0'; }],
+    ['string dimension', d => { d.length_mm = '1600'; }],
+    ['non-finite dimension', d => { d.width_mm = Infinity; }],
+    ['string coordinate', d => { d.anchors[1].position[0] = '260'; }],
+    ['duplicate ID', d => { d.anchors[1].id = d.anchors[0].id; }],
+    ['invalid continuity', d => { d.anchors[1].continuity = 'automatic'; }]
+  ];
+  for (const [label, mutate] of invalidCases) {
+    const data = JSON.parse(JSON.stringify(base));
+    mutate(data);
+    assert.throws(() => vm.runInContext('parseImportedOutline(data)', vm.createContext({ ...app.context, data })), undefined, label);
+  }
+});
+
+test('JSON import rejects asymmetric geometry instead of silently mirroring and altering it', () => {
+  const app = createHarness();
+  const data = exportedOutline(app);
+  data.anchors[1].position[0] += 12;
+  assert.throws(
+    () => vm.runInContext('parseImportedOutline(data)', vm.createContext({ ...app.context, data })),
+    /Importkontur ungültig.*nicht symmetrisch/
+  );
+});
