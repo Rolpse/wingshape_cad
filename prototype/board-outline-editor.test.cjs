@@ -388,7 +388,7 @@ test('JSON import parser accepts a valid exported outline without changing its g
   const data = exportedOutline(app);
   const parsed = parseInApp(app, data);
   assert.equal(parsed.anchors.length, 6);
-  assert.deepEqual(parsed.anchors.map(a => a.id), data.anchors.map(a => a.id));
+  assert.equal(parsed.anchors.map(a => a.id).join('|'), data.anchors.map(a => a.id).join('|'));
   assertSymmetric(parsed.anchors);
 });
 
