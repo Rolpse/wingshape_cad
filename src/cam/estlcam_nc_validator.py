@@ -61,6 +61,16 @@ class EstlcamNCValidator:
         self.allow_spindle_words = allow_spindle_words
 
     @staticmethod
+    def _parse_finite_number(token: str) -> float:
+        """Parse an ASCII decimal without silently accepting overflow/underflow."""
+        value = float(token)
+        if not math.isfinite(value):
+            raise ValueError("numeric value overflows floating-point range")
+        if value == 0.0 and any(char in "123456789" for char in token):
+            raise ValueError("non-zero numeric value underflows floating-point range")
+        return value
+
+    @staticmethod
     def _strip_comment(line: str) -> str:
         if line.count("(") != line.count(")") or line.count("(") > 1:
             raise ValueError("malformed or nested parenthesized comment")
@@ -110,11 +120,15 @@ class EstlcamNCValidator:
             if "S" in words and not self.allow_spindle_words:
                 report.errors.append(f"line {line_no}: spindle word S disabled in draft machine profile")
             if "F" in words:
-                feed = float(words["F"][0])
-                if not math.isfinite(feed) or feed <= 0:
-                    report.errors.append(f"line {line_no}: feed F must be finite and > 0")
-                elif self.maximum_feed is not None and feed > self.maximum_feed:
-                    report.errors.append(f"line {line_no}: feed F={feed:g} exceeds configured maximum {self.maximum_feed:g}")
+                try:
+                    feed = self._parse_finite_number(words["F"][0])
+                except ValueError:
+                    report.errors.append(f"line {line_no}: feed F must be finite and representable")
+                else:
+                    if feed <= 0:
+                        report.errors.append(f"line {line_no}: feed F must be finite and > 0")
+                    elif self.maximum_feed is not None and feed > self.maximum_feed:
+                        report.errors.append(f"line {line_no}: feed F={feed:g} exceeds configured maximum {self.maximum_feed:g}")
             g_values = words.get("G", [])
             if len(g_values) != 1:
                 report.errors.append(f"line {line_no}: exactly one explicit G00 or G01 is required per motion line")
@@ -131,9 +145,10 @@ class EstlcamNCValidator:
                 report.errors.append(f"line {line_no}: motion requires at least one XYZ coordinate")
                 continue
             for axis in axes:
-                value = float(words[axis][0])
-                if not math.isfinite(value):
-                    report.errors.append(f"line {line_no}: {axis} coordinate is not finite")
+                try:
+                    value = self._parse_finite_number(words[axis][0])
+                except ValueError:
+                    report.errors.append(f"line {line_no}: {axis} coordinate is not finite and representable")
                     continue
                 position[axis] = value
                 limit = self.axis_limits.get(axis)
