@@ -85,6 +85,66 @@ class LongitudinalProfile:
         return (dh00 * p0.z_mm / h + dh10 * p0.dz_dx
                 + dh01 * p1.z_mm / h + dh11 * p1.dz_dx)
 
+    def second_derivative(self, x_mm: float) -> float:
+        """Return d²z/dx² in 1/mm for the active cubic-Hermite segment."""
+        p0, p1, t, h = self._segment(x_mm)
+        d2h00 = 12.0 * t - 6.0
+        d2h10 = 6.0 * t - 4.0
+        d2h01 = -12.0 * t + 6.0
+        d2h11 = 6.0 * t - 2.0
+        return (
+            d2h00 * p0.z_mm / (h * h)
+            + d2h10 * p0.dz_dx / h
+            + d2h01 * p1.z_mm / (h * h)
+            + d2h11 * p1.dz_dx / h
+        )
+
+    def curvature(self, x_mm: float) -> float:
+        """Return signed-independent planar curvature magnitude in 1/mm."""
+        slope = self.derivative(x_mm)
+        return abs(self.second_derivative(x_mm)) / (1.0 + slope * slope) ** 1.5
+
+    def adaptive_sample(
+        self, max_deviation_mm: float, max_depth: int = 20
+    ) -> tuple[tuple[float, float], ...]:
+        """Adaptively sample each Hermite segment against its endpoint chord.
+
+        The maximum vertical deviation is checked at quarter, midpoint and
+        three-quarter positions. This is a deterministic refinement criterion,
+        not a formal global error bound for arbitrary cubic curves.
+        """
+        if not math.isfinite(max_deviation_mm) or max_deviation_mm <= 0.0:
+            raise ValueError("max_deviation_mm must be finite and positive")
+        if isinstance(max_depth, bool) or not isinstance(max_depth, int) or max_depth < 1:
+            raise ValueError("max_depth must be a positive integer")
+
+        result: list[tuple[float, float]] = []
+
+        def refine(x0: float, z0: float, x1: float, z1: float, depth: int) -> None:
+            span = x1 - x0
+            errors = []
+            for fraction in (0.25, 0.5, 0.75):
+                x = x0 + fraction * span
+                chord_z = z0 + fraction * (z1 - z0)
+                errors.append(abs(self.evaluate(x) - chord_z))
+            if max(errors) <= max_deviation_mm:
+                result.append((x1, z1))
+                return
+            if depth >= max_depth:
+                raise ValueError(
+                    "Adaptive sampling reached max_depth before meeting deviation tolerance"
+                )
+            xm = x0 + 0.5 * span
+            zm = self.evaluate(xm)
+            refine(x0, z0, xm, zm, depth + 1)
+            refine(xm, zm, x1, z1, depth + 1)
+
+        first = self.points[0]
+        result.append((first.x_mm, first.z_mm))
+        for left, right in zip(self.points, self.points[1:]):
+            refine(left.x_mm, left.z_mm, right.x_mm, right.z_mm, 0)
+        return tuple(result)
+
     def sample(self, count: int) -> tuple[tuple[float, float], ...]:
         """Return evenly spaced (x_mm, z_mm) samples including both endpoints."""
         if count < 2:
