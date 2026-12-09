@@ -57,6 +57,40 @@ class LongitudinalProfileTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             profile.derivative(float("inf"))
 
+    def test_second_derivative_and_curvature_match_known_parabola(self):
+        # z=x² over a symmetric interval is represented exactly by Hermite
+        # data when endpoint slopes are supplied as dz/dx=2x.
+        profile = LongitudinalProfile((
+            LongitudinalProfilePoint(-10.0, 100.0, -20.0),
+            LongitudinalProfilePoint(10.0, 100.0, 20.0),
+        ))
+        self.assertAlmostEqual(profile.second_derivative(0.0), 2.0, places=12)
+        self.assertAlmostEqual(profile.curvature(0.0), 2.0, places=12)
+        self.assertAlmostEqual(profile.second_derivative(5.0), 2.0, places=12)
+
+    def test_adaptive_sampling_refines_curved_regions_and_keeps_knots(self):
+        profile = LongitudinalProfile((
+            LongitudinalProfilePoint(-800.0, 0.0, 0.0),
+            LongitudinalProfilePoint(0.0, 80.0, 0.0),
+            LongitudinalProfilePoint(800.0, 0.0, 0.0),
+        ))
+        samples = profile.adaptive_sample(0.25)
+        self.assertEqual(samples[0], (-800.0, 0.0))
+        self.assertEqual(samples[-1], (800.0, 0.0))
+        self.assertIn((0.0, 80.0), samples)
+        self.assertGreater(len(samples), 3)
+        for left, right in zip(profile.points, profile.points[1:]):
+            self.assertIn((left.x_mm, left.z_mm), samples)
+            self.assertIn((right.x_mm, right.z_mm), samples)
+
+    def test_adaptive_sampling_rejects_invalid_tolerance_and_depth(self):
+        profile = self.profile()
+        for tolerance in (0.0, -1.0, float("nan"), float("inf")):
+            with self.assertRaises(ValueError):
+                profile.adaptive_sample(tolerance)
+        with self.assertRaisesRegex(ValueError, "max_depth"):
+            profile.adaptive_sample(0.001, max_depth=0)
+
     def test_rejects_invalid_sample_count(self):
         with self.assertRaisesRegex(ValueError, "At least two"):
             self.profile().sample(1)
