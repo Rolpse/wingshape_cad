@@ -358,7 +358,7 @@ test('inserted control-point IDs remain unique when imported IDs overlap the cou
   assertSymmetric(app.model().anchors);
 });
 
-function exportedOutline(app) {
+function parseInApp(app, data) {\n  const encoded = JSON.stringify(data);\n  return JSON.parse(JSON.stringify(vm.runInContext('parseImportedOutline(' + encoded + ')', app.context)));\n}\n\nfunction exportedOutline(app) {
   const model = app.model();
   return {
     document_type: 'surfwing.outline',
@@ -381,7 +381,7 @@ function exportedOutline(app) {
 test('JSON import parser accepts a valid exported outline without changing its geometry', () => {
   const app = createHarness();
   const data = exportedOutline(app);
-  const parsed = vm.runInContext('parseImportedOutline(data)', vm.createContext({ ...app.context, data }));
+  const parsed = parseInApp(app, data);
   assert.equal(parsed.anchors.length, 6);
   assert.deepEqual(parsed.anchors.map(a => a.id), data.anchors.map(a => a.id));
   assertSymmetric(parsed.anchors);
