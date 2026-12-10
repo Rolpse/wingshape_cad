@@ -46,6 +46,7 @@ class BoardDefinition:
     perimeter_samples: int = 96
     longitudinal_samples_per_interval: int = 16
     rocker_profile: LongitudinalProfile | None = None
+    rocker_max_deviation_mm: float | None = None
 
     def __post_init__(self) -> None:
         if len(self.stations) < 3:
@@ -63,6 +64,12 @@ class BoardDefinition:
             if (self.rocker_profile.start_x_mm > xs[0]
                     or self.rocker_profile.end_x_mm < xs[-1]):
                 raise ValueError("Rocker profile must cover the complete board X domain")
+        if self.rocker_max_deviation_mm is not None:
+            if (not math.isfinite(self.rocker_max_deviation_mm)
+                    or self.rocker_max_deviation_mm <= 0.0):
+                raise ValueError("rocker_max_deviation_mm must be finite and positive")
+            if self.rocker_profile is None:
+                raise ValueError("Adaptive rocker sampling requires a rocker_profile")
 
     @property
     def length_mm(self) -> float:
@@ -141,10 +148,27 @@ def _sample_stations(definition: BoardDefinition) -> list[BoardStation]:
     source = definition.stations
     sampled: list[BoardStation] = []
     fields = ("width_mm", "thickness_mm", "bottom_z_mm", "deck_crown_mm", "bottom_concave_mm")
+    adaptive_x: set[float] = set()
+    if definition.rocker_profile is not None and definition.rocker_max_deviation_mm is not None:
+        adaptive_x = {
+            x for x, _ in definition.rocker_profile.adaptive_sample(
+                definition.rocker_max_deviation_mm
+            )
+            if source[0].x_mm <= x <= source[-1].x_mm
+        }
+
     for i in range(len(source) - 1):
         left, right = source[i], source[i + 1]
-        for step in range(definition.longitudinal_samples_per_interval):
-            t = step / definition.longitudinal_samples_per_interval
+        uniform_x = {
+            left.x_mm + (right.x_mm - left.x_mm) * step
+            / definition.longitudinal_samples_per_interval
+            for step in range(definition.longitudinal_samples_per_interval)
+        }
+        interval_x = sorted(
+            uniform_x | {x for x in adaptive_x if left.x_mm <= x < right.x_mm}
+        )
+        for x_mm in interval_x:
+            t = (x_mm - left.x_mm) / (right.x_mm - left.x_mm)
             values: dict[str, float] = {}
             for field in fields:
                 p0 = getattr(source[max(0, i - 1)], field)
@@ -157,12 +181,11 @@ def _sample_stations(definition: BoardDefinition) -> list[BoardStation]:
             values["thickness_mm"] = max(0.1, values["thickness_mm"])
             values["deck_crown_mm"] = max(0.0, values["deck_crown_mm"])
             values["bottom_concave_mm"] = max(0.0, values["bottom_concave_mm"])
-            x_mm = left.x_mm + (right.x_mm-left.x_mm)*t
             if definition.rocker_profile is not None:
                 values["bottom_z_mm"] += definition.rocker_profile.evaluate(x_mm)
             sampled.append(BoardStation(x_mm=x_mm, **values))
     sampled.append(source[-1])
-    return [s for s in sampled if s.width_mm > 1e-6]
+    return [station for station in sampled if station.width_mm > 1e-6]
 
 
 def generate_board_mesh(definition: BoardDefinition) -> BoardMesh:
@@ -226,7 +249,7 @@ def load_board_definition(path: str | Path) -> BoardDefinition:
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         raise ValueError("Board definition root must be a JSON object")
-    allowed = {"name", "perimeter_samples", "longitudinal_samples_per_interval", "stations", "rocker_profile"}
+    allowed = {"name", "perimeter_samples", "longitudinal_samples_per_interval", "stations", "rocker_profile", "rocker_max_deviation_mm"}
     unknown = set(data) - allowed
     if unknown:
         raise ValueError(f"Unknown board definition fields: {', '.join(sorted(unknown))}")
@@ -263,6 +286,10 @@ def load_board_definition(path: str | Path) -> BoardDefinition:
         perimeter_samples=int(data.get("perimeter_samples", 48)),
         longitudinal_samples_per_interval=int(data.get("longitudinal_samples_per_interval", 8)),
         rocker_profile=rocker_profile,
+        rocker_max_deviation_mm=(
+            float(data["rocker_max_deviation_mm"])
+            if data.get("rocker_max_deviation_mm") is not None else None
+        ),
     )
 
 
