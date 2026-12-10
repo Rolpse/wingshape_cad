@@ -403,6 +403,9 @@ def validate_document(document: dict[str, Any], *, use_json_schema: bool = True)
                 if not curve or curve.get("dimension")!=2 or curve.get("role")!="outline_xy":
                     errors.append(f"mirror constraint {cid}: curve must reference a 2D outline_xy curve")
                     anchors={}
+                elif not isinstance(board, dict) or curve_id != board.get("outline_curve_id"):
+                    errors.append(f"mirror constraint {cid}: curve must reference the board's outline_curve_id")
+                    anchors=anchors_by_curve.get(curve_id,{})
                 else:
                     anchors=anchors_by_curve.get(curve_id,{})
                     if curve_id in constrained_curves:
