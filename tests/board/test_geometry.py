@@ -1,4 +1,5 @@
 import json
+import math
 import tempfile
 import unittest
 from pathlib import Path
@@ -132,7 +133,7 @@ class BoardGeometryTests(unittest.TestCase):
         self.assertTrue(adaptive_mesh.is_watertight)
         self.assertGreater(adaptive_mesh.volume_litres, 0.0)
         self.assertTrue(all(
-            all(__import__("math").isfinite(value) for value in vertex)
+            all(math.isfinite(value) for value in vertex)
             for vertex in adaptive_mesh.vertices
         ))
 
