@@ -111,6 +111,48 @@ class BoardGeometryTests(unittest.TestCase):
                 self.assertAlmostEqual(left[1], -right[1], places=8)
                 self.assertAlmostEqual(left[2], right[2], places=8)
 
+    def test_adaptive_rocker_sampling_adds_mesh_stations(self):
+        default = default_board_definition()
+        profile = LongitudinalProfile((
+            LongitudinalProfilePoint(-800.0, 0.0, 0.0),
+            LongitudinalProfilePoint(0.0, 60.0, 0.0),
+            LongitudinalProfilePoint(800.0, 0.0, 0.0),
+        ))
+        fixed = BoardDefinition(
+            default.name, default.stations, 48, 4, rocker_profile=profile
+        )
+        adaptive = BoardDefinition(
+            default.name, default.stations, 48, 4,
+            rocker_profile=profile, rocker_max_deviation_mm=0.2
+        )
+        fixed_mesh = generate_board_mesh(fixed)
+        adaptive_mesh = generate_board_mesh(adaptive)
+
+        self.assertGreater(len(adaptive_mesh.vertices), len(fixed_mesh.vertices))
+        self.assertTrue(adaptive_mesh.is_watertight)
+        self.assertGreater(adaptive_mesh.volume_litres, 0.0)
+        self.assertTrue(all(
+            all(__import__("math").isfinite(value) for value in vertex)
+            for vertex in adaptive_mesh.vertices
+        ))
+
+    def test_adaptive_rocker_tolerance_requires_profile_and_positive_value(self):
+        default = default_board_definition()
+        with self.assertRaisesRegex(ValueError, "requires a rocker_profile"):
+            BoardDefinition(
+                default.name, default.stations, rocker_max_deviation_mm=0.2
+            )
+        profile = LongitudinalProfile((
+            LongitudinalProfilePoint(-800.0, 0.0, 0.0),
+            LongitudinalProfilePoint(800.0, 0.0, 0.0),
+        ))
+        for tolerance in (0.0, -0.1, float("nan"), float("inf")):
+            with self.assertRaisesRegex(ValueError, "finite and positive"):
+                BoardDefinition(
+                    default.name, default.stations,
+                    rocker_profile=profile, rocker_max_deviation_mm=tolerance
+                )
+
     def test_rocker_profile_must_cover_board_domain(self):
         base = default_board_definition()
         profile = LongitudinalProfile((
