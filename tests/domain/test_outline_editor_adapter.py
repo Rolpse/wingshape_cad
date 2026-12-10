@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src.domain.outline_editor_adapter import merge_outline_into_shape_document
+from src.domain.outline_editor_adapter import merge_outline_into_shape_document, _segments_intersect
 from src.board.document_loft import generate_board_mesh_from_document
 from src.domain.shape_document import validate_shape_document
 
@@ -33,6 +33,23 @@ def outline_fixture():
 
 
 class OutlineEditorAdapterTests(unittest.TestCase):
+    def test_segment_intersection_uses_length_tolerance_for_bounding_boxes(self):
+        # A long segment must not treat a point 0.5 micrometres beyond its
+        # endpoint as touching merely because orientation tolerance is mm^2.
+        self.assertFalse(
+            _segments_intersect(
+                (0.0, 0.0), (1000.0, 0.0),
+                (1000.0005, 0.0), (1000.0005, 1.0),
+            )
+        )
+        # Exact endpoint contact remains an intersection.
+        self.assertTrue(
+            _segments_intersect(
+                (0.0, 0.0), (1000.0, 0.0),
+                (1000.0, 0.0), (1000.0, 1.0),
+            )
+        )
+
     def test_builds_schema_valid_shape_document_and_maps_editor_axes(self):
         outline = outline_fixture()
         base = copy.deepcopy(TEMPLATE)
