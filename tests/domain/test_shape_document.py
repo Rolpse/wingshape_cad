@@ -248,6 +248,20 @@ class ShapeDocumentSchemaTests(unittest.TestCase):
         doc["mirror_constraints"]=[constraint,duplicate]
         self.assertTrue(any("duplicate constraint for outline curve" in e for e in validate_document(doc)))
 
+    def test_v02_mirror_constraint_must_target_board_outline(self):
+        doc=fixture("wingfoil-board-0.1.json")
+        doc["schema_version"]="0.2.0"
+        original=next(c for c in doc["curves"] if c["id"]==doc["board"]["outline_curve_id"])
+        decoy=copy.deepcopy(original)
+        decoy["id"]="decoy-outline"
+        for index, anchor in enumerate(decoy["anchors"]):
+            anchor["id"]=f"decoy-anchor-{index}"
+        doc["curves"].append(decoy)
+        doc["mirror_constraints"]=[{"id":"decoy-mirror","curve_id":"decoy-outline","enabled":False,"revision":0,
+          "axis":{"type":"board_centerline_y0"},"centerline_anchor_ids":[],"anchor_pairs":[]}]
+        errors=validate_document(doc)
+        self.assertTrue(any("board's outline_curve_id" in error for error in errors),errors)
+
     def test_v02_rejects_missing_partner_reference(self):
         doc=fixture("wingfoil-board-0.1.json"); doc["schema_version"]="0.2.0"
         doc["mirror_constraints"]=[{"id":"mc","curve_id":"curve-outline","enabled":True,"revision":0,
