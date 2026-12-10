@@ -83,20 +83,24 @@ def _segments_intersect(a, b, c, d) -> bool:
         math.dist(a, b),
         math.dist(c, d),
     )
-    eps = 1e-9 * scale * scale
+    # Orientation has squared-length units; bounding-box slack has length
+    # units. Keep the tolerances dimensionally consistent so long edges do not
+    # acquire an unnecessarily large endpoint "halo".
+    orientation_eps = 1e-9 * scale * scale
+    coordinate_eps = 1e-9 * scale
     o1, o2 = _orient(a, b, c), _orient(a, b, d)
     o3, o4 = _orient(c, d, a), _orient(c, d, b)
-    if ((o1 > eps and o2 < -eps) or (o1 < -eps and o2 > eps)) and (
-        (o3 > eps and o4 < -eps) or (o3 < -eps and o4 > eps)
+    if ((o1 > orientation_eps and o2 < -orientation_eps) or (o1 < -orientation_eps and o2 > orientation_eps)) and (
+        (o3 > orientation_eps and o4 < -orientation_eps) or (o3 < -orientation_eps and o4 > orientation_eps)
     ):
         return True
-    if abs(o1) <= eps and _on_segment(a, b, c, eps):
+    if abs(o1) <= orientation_eps and _on_segment(a, b, c, coordinate_eps):
         return True
-    if abs(o2) <= eps and _on_segment(a, b, d, eps):
+    if abs(o2) <= orientation_eps and _on_segment(a, b, d, coordinate_eps):
         return True
-    if abs(o3) <= eps and _on_segment(c, d, a, eps):
+    if abs(o3) <= orientation_eps and _on_segment(c, d, a, coordinate_eps):
         return True
-    if abs(o4) <= eps and _on_segment(c, d, b, eps):
+    if abs(o4) <= orientation_eps and _on_segment(c, d, b, coordinate_eps):
         return True
     return False
 
