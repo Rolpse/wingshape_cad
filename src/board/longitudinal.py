@@ -124,7 +124,6 @@ class LongitudinalProfile:
         result: list[tuple[float, float]] = []
 
         def maximum_chord_deviation(x0: float, x1: float) -> float:
-            p0, p1, _, h = self._segment(x0)
             # The interval is contained in one original Hermite segment.
             # Reparameterize its endpoint values/slopes to a local Hermite cubic.
             z0, z1 = self.evaluate(x0), self.evaluate(x1)
