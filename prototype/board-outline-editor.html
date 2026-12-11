@@ -184,8 +184,8 @@ function pointLineDistance(p,a,b){
   function split(a,b,c,d,depth){
    const flatness=Math.max(pointLineDistance(b,a,d),pointLineDistance(c,a,d));
    if(flatness<=tolerance||depth>=maxDepth){result.push(point(d.x,d.y));return;}
-   const ab=midpoint(a,b),bc=midpoint(b,c),cd=midpoint(c,d);
-   const abc=midpoint(ab,bc),bcd=midpoint(bc,cd),center=midpoint(abc,bcd);
+   const ab=lerp(a,b,0.5),bc=lerp(b,c,0.5),cd=lerp(c,d,0.5);
+   const abc=lerp(ab,bc,0.5),bcd=lerp(bc,cd,0.5),center=lerp(abc,bcd,0.5);
    split(a,ab,abc,center,depth+1);
    split(center,bcd,cd,d,depth+1);
   }
