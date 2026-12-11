@@ -11,7 +11,8 @@ class NCParserHardeningTests(unittest.TestCase):
         )
 
     def test_accepts_safe_explicit_linear_fixture(self):
-        report = self.validator.validate("(synthetic parser fixture; NOT FOR MACHINE EXECUTION)\\nN10 G00 X0 Y0 Z10\\nN20 G01 X10 Y5 Z0 F1200")
+        program = "(synthetic parser fixture; NOT FOR MACHINE EXECUTION)\\nN10 G00 X0 Y0 Z10\\nN20 G01 X10 Y5 Z0 F1200"
+        report = self.validator.validate(program)
         self.assertTrue(report.ok, report.errors)
         self.assertEqual(report.motion_lines, 2)
 
