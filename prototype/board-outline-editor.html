@@ -173,7 +173,26 @@ function segmentsIntersect(a,b,c,d){
  if(Math.abs(o4)<=eps&&onSegment(c,d,b,eps))return true;
  return false;
 }
-function validateOutline(){
+function pointLineDistance(p,a,b){
+  const dx=b.x-a.x,dy=b.y-a.y,len2=dx*dx+dy*dy;
+  if(len2<1e-24)return Math.hypot(p.x-a.x,p.y-a.y);
+  const t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/len2));
+  return Math.hypot(p.x-(a.x+t*dx),p.y-(a.y+t*dy));
+ }
+ function flattenBezierAdaptive(p0,p1,p2,p3,tolerance=0.02,maxDepth=16){
+  const result=[point(p0.x,p0.y)];
+  function split(a,b,c,d,depth){
+   const flatness=Math.max(pointLineDistance(b,a,d),pointLineDistance(c,a,d));
+   if(flatness<=tolerance||depth>=maxDepth){result.push(point(d.x,d.y));return;}
+   const ab=midpoint(a,b),bc=midpoint(b,c),cd=midpoint(c,d);
+   const abc=midpoint(ab,bc),bcd=midpoint(bc,cd),center=midpoint(abc,bcd);
+   split(a,ab,abc,center,depth+1);
+   split(center,bcd,cd,d,depth+1);
+  }
+  split(p0,p1,p2,p3,0);
+  return result;
+ }
+ function validateOutline(){
  const a=model.anchors;
  if(!Array.isArray(a)||a.length<4||a.length%2!==0)return {valid:false,reason:'Eine symmetrische Kontur benötigt eine gerade Anzahl von mindestens vier Kontrollpunkten.'};
  const mid=a.length/2,eps=1e-7,close=(x,y)=>Math.abs(x-y)<=eps;
@@ -185,10 +204,12 @@ function validateOutline(){
   const q=a[(i+1)%a.length];
   if(Math.hypot(q.x-p.x,q.y-p.y)<0.01)return {valid:false,reason:'Zwei benachbarte Anker liegen praktisch übereinander.'};
  }
- const points=[point(a[0].x,a[0].y)],steps=64;
+ const points=[];
  for(let i=0;i<a.length;i++){
   const p=segmentPoints(a[i],a[(i+1)%a.length]);
-  for(let k=1;k<=steps;k++)points.push(bezier(p[0],p[1],p[2],p[3],k/steps));
+  const flattened=flattenBezierAdaptive(p[0],p[1],p[2],p[3],0.02,16);
+  if(i===0)points.push(...flattened);
+  else points.push(...flattened.slice(1));
  }
  const edgeCount=points.length-1;
  for(let i=0;i<edgeCount;i++){
