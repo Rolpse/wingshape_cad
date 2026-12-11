@@ -1,11 +1,8 @@
 """Conservative validator for the SurfWing CAD Estlcam UNO XYZ MVP.
 
-This is a project-side static checker, not an Estlcam emulator and not a
-machine-safety system. It deliberately supports only explicit G00/G01 moves.
-Units and work zero are configured in Estlcam and cannot be inferred safely
-from this NC dialect; the caller must supply the expected unit and envelope.
+Static syntax/range checking only. This is not an Estlcam emulator or a
+machine-safety system. Only explicit G00/G01 linear moves are supported.
 """
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -13,8 +10,7 @@ import math
 import re
 from typing import Mapping
 
-
-_NUMBER = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)"
+_NUMBER = r"[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)"
 _TOKEN_RE = re.compile(rf"([A-Za-z])({_NUMBER})")
 _ALLOWED_WORDS = {"N", "G", "X", "Y", "Z", "F", "S"}
 _SUPPORTED_MOTION = {"0", "00", "1", "01"}
@@ -24,6 +20,11 @@ _SUPPORTED_MOTION = {"0", "00", "1", "01"}
 class AxisLimit:
     minimum: float
     maximum: float
+
+    def __post_init__(self) -> None:
+        if (not math.isfinite(self.minimum) or not math.isfinite(self.maximum)
+                or self.minimum >= self.maximum):
+            raise ValueError("axis limits must be finite and minimum < maximum")
 
 
 @dataclass
@@ -43,25 +44,45 @@ class EstlcamNCValidator:
 
     def __init__(self, *, expected_unit: str | None = None,
                  axis_limits: Mapping[str, AxisLimit] | None = None,
+                 maximum_feed: float | None = None,
                  allow_arcs: bool = False, allow_spindle_words: bool = False) -> None:
         if expected_unit not in (None, "mm", "inch"):
             raise ValueError("expected_unit must be 'mm', 'inch', or None")
         self.expected_unit = expected_unit
         self.axis_limits = dict(axis_limits or {})
+        if set(self.axis_limits) - {"X", "Y", "Z"}:
+            raise ValueError("axis_limits may contain only X, Y, Z")
+        if maximum_feed is not None and (
+            not math.isfinite(maximum_feed) or maximum_feed <= 0
+        ):
+            raise ValueError("maximum_feed must be finite and > 0")
+        self.maximum_feed = maximum_feed
         self.allow_arcs = allow_arcs
         self.allow_spindle_words = allow_spindle_words
+
+    @staticmethod
+    def _parse_finite_number(token: str) -> float:
+        """Parse an ASCII decimal without silent overflow or non-zero underflow."""
+        if not re.fullmatch(_NUMBER, token, flags=re.ASCII):
+            raise ValueError("invalid ASCII decimal")
+        value = float(token)
+        if not math.isfinite(value):
+            raise ValueError("numeric value overflows floating-point range")
+        if value == 0.0 and any(char in "123456789" for char in token):
+            raise ValueError("non-zero numeric value underflows floating-point range")
+        return value
 
     @staticmethod
     def _strip_comment(line: str) -> str:
         if line.count("(") != line.count(")") or line.count("(") > 1:
             raise ValueError("malformed or nested parenthesized comment")
-        return re.sub(r"\([^()]*\)", "", line).strip()
+        return re.sub(r"\\([^()]*\\)", "", line).strip()
 
     def validate(self, program: str) -> ValidationReport:
         report = ValidationReport()
         position: dict[str, float] = {}
-        if not program.strip():
-            report.errors.append("NC program is empty")
+        if not isinstance(program, str) or not program.strip():
+            report.errors.append("NC program is empty or not text")
             return report
 
         for line_no, raw in enumerate(program.splitlines(), start=1):
@@ -74,36 +95,60 @@ class EstlcamNCValidator:
                 continue
             tokens: list[tuple[str, str]] = []
             cursor = 0
+            malformed = False
             for match in _TOKEN_RE.finditer(line):
                 if line[cursor:match.start()].strip():
-                    report.errors.append(f"line {line_no}: invalid text or unsupported syntax near {line[cursor:match.start()]!r}")
-                    tokens = []
+                    report.errors.append(
+                        f"line {line_no}: invalid text or unsupported syntax near {line[cursor:match.start()]!r}"
+                    )
+                    malformed = True
                     break
                 tokens.append((match.group(1).upper(), match.group(2)))
                 cursor = match.end()
-            else:
-                if line[cursor:].strip():
-                    report.errors.append(f"line {line_no}: trailing invalid syntax")
-                    continue
-            if not tokens:
+            if malformed:
                 continue
+            if line[cursor:].strip():
+                report.errors.append(f"line {line_no}: trailing invalid syntax")
+                continue
+            if not tokens:
+                report.errors.append(f"line {line_no}: no valid NC words")
+                continue
+
             words: dict[str, list[str]] = {}
+            unsupported = False
             for letter, value in tokens:
                 if letter not in _ALLOWED_WORDS:
                     report.errors.append(f"line {line_no}: unsupported address {letter}")
+                    unsupported = True
                     continue
                 words.setdefault(letter, []).append(value)
+            if unsupported:
+                continue
             if any(len(values) > 1 for values in words.values()):
                 report.errors.append(f"line {line_no}: duplicate address word")
                 continue
-            if "N" in words and not words["N"][0].isdigit():
-                report.errors.append(f"line {line_no}: line number N must be an integer")
+            if "N" in words and not re.fullmatch(r"[0-9]+", words["N"][0], flags=re.ASCII):
+                report.errors.append(f"line {line_no}: line number N must be unsigned ASCII integer")
+                continue
             if "S" in words and not self.allow_spindle_words:
                 report.errors.append(f"line {line_no}: spindle word S disabled in draft machine profile")
+                continue
+
             if "F" in words:
-                feed = float(words["F"][0])
-                if not math.isfinite(feed) or feed <= 0:
-                    report.errors.append(f"line {line_no}: feed F must be finite and > 0")
+                try:
+                    feed = self._parse_finite_number(words["F"][0])
+                except ValueError as exc:
+                    report.errors.append(f"line {line_no}: invalid feed F: {exc}")
+                    continue
+                if feed <= 0:
+                    report.errors.append(f"line {line_no}: feed F must be > 0")
+                    continue
+                if self.maximum_feed is not None and feed > self.maximum_feed:
+                    report.errors.append(
+                        f"line {line_no}: feed F={feed:g} exceeds configured maximum {self.maximum_feed:g}"
+                    )
+                    continue
+
             g_values = words.get("G", [])
             if len(g_values) != 1:
                 report.errors.append(f"line {line_no}: exactly one explicit G00 or G01 is required per motion line")
@@ -119,21 +164,41 @@ class EstlcamNCValidator:
             if not axes:
                 report.errors.append(f"line {line_no}: motion requires at least one XYZ coordinate")
                 continue
+
+            line_position = dict(position)
+            line_failed = False
             for axis in axes:
-                value = float(words[axis][0])
-                if not math.isfinite(value):
-                    report.errors.append(f"line {line_no}: {axis} coordinate is not finite")
+                try:
+                    value = self._parse_finite_number(words[axis][0])
+                except ValueError as exc:
+                    report.errors.append(f"line {line_no}: invalid {axis} coordinate: {exc}")
+                    line_failed = True
                     continue
-                position[axis] = value
                 limit = self.axis_limits.get(axis)
-                if limit and not (limit.minimum <= value <= limit.maximum):
-                    report.errors.append(f"line {line_no}: {axis}={value:g} outside configured range [{limit.minimum:g}, {limit.maximum:g}]")
+                if limit is not None and not (limit.minimum <= value <= limit.maximum):
+                    report.errors.append(
+                        f"line {line_no}: {axis}={value:g} outside configured range "
+                        f"[{limit.minimum:g}, {limit.maximum:g}]"
+                    )
+                    line_failed = True
+                    continue
+                line_position[axis] = value
+            if line_failed:
+                continue
+            position = line_position
             report.motion_lines += 1
+
         report.final_position = position
         if self.expected_unit is None:
-            report.warnings.append("Units are not encoded by this restricted Estlcam dialect; verify the Estlcam program length-unit setting before simulation.")
+            report.warnings.append(
+                "Units are not encoded by this restricted Estlcam dialect; verify the Estlcam program length-unit setting."
+            )
         if set(self.axis_limits) != {"X", "Y", "Z"}:
-            report.warnings.append("Full XYZ travel-envelope check is unavailable until all machine limits are measured.")
+            report.warnings.append(
+                "Full XYZ travel-envelope check is unavailable until all machine limits are measured."
+            )
         if not report.errors:
-            report.warnings.append("Static validation only: this is not Estlcam simulation, collision checking, machine verification, or authorization to run the program.")
+            report.warnings.append(
+                "Static validation only: not Estlcam simulation, collision checking, machine verification, or authorization."
+            )
         return report
