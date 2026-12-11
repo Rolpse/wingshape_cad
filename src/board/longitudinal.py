@@ -107,11 +107,14 @@ class LongitudinalProfile:
     def adaptive_sample(
         self, max_deviation_mm: float, max_depth: int = 20
     ) -> tuple[tuple[float, float], ...]:
-        """Adaptively sample each Hermite segment against its endpoint chord.
+        """Adaptively sample with an exact per-segment cubic chord-deviation test.
 
-        The maximum vertical deviation is checked at quarter, midpoint and
-        three-quarter positions. This is a deterministic refinement criterion,
-        not a formal global error bound for arbitrary cubic curves.
+        For each candidate interval, the difference between the Hermite cubic
+        and its endpoint chord is a cubic polynomial in normalized t. Its
+        extrema occur at endpoints or roots of a quadratic derivative. Testing
+        those extrema gives the true maximum vertical deviation for that
+        interval (up to floating-point rounding), rather than probing a few
+        fixed fractions.
         """
         if not math.isfinite(max_deviation_mm) or max_deviation_mm <= 0.0:
             raise ValueError("max_deviation_mm must be finite and positive")
@@ -120,27 +123,49 @@ class LongitudinalProfile:
 
         result: list[tuple[float, float]] = []
 
+        def maximum_chord_deviation(x0: float, x1: float) -> float:
+            p0, p1, _, h = self._segment(x0)
+            # The interval is contained in one original Hermite segment.
+            # Reparameterize its endpoint values/slopes to a local Hermite cubic.
+            z0, z1 = self.evaluate(x0), self.evaluate(x1)
+            m0, m1 = self.derivative(x0), self.derivative(x1)
+            a = 2.0 * z0 - 2.0 * z1 + (x1 - x0) * (m0 + m1)
+            b = -3.0 * z0 + 3.0 * z1 - (x1 - x0) * (2.0 * m0 + m1)
+            c = (x1 - x0) * m0 - (z1 - z0)
+
+            candidates = [0.0, 1.0]
+            qa, qb, qc = 3.0 * a, 2.0 * b, c
+            if abs(qa) <= 1e-15:
+                if abs(qb) > 1e-15:
+                    root = -qc / qb
+                    if 0.0 < root < 1.0:
+                        candidates.append(root)
+            else:
+                discriminant = qb * qb - 4.0 * qa * qc
+                if discriminant >= 0.0:
+                    root_disc = math.sqrt(discriminant)
+                    for root in (
+                        (-qb - root_disc) / (2.0 * qa),
+                        (-qb + root_disc) / (2.0 * qa),
+                    ):
+                        if 0.0 < root < 1.0:
+                            candidates.append(root)
+            return max(abs(((a * t + b) * t + c) * t) for t in candidates)
+
         def refine(x0: float, z0: float, x1: float, z1: float, depth: int) -> None:
-            span = x1 - x0
-            errors = []
-            for fraction in (0.25, 0.5, 0.75):
-                x = x0 + fraction * span
-                chord_z = z0 + fraction * (z1 - z0)
-                errors.append(abs(self.evaluate(x) - chord_z))
-            if max(errors) <= max_deviation_mm:
+            if maximum_chord_deviation(x0, x1) <= max_deviation_mm:
                 result.append((x1, z1))
                 return
             if depth >= max_depth:
                 raise ValueError(
                     "Adaptive sampling reached max_depth before meeting deviation tolerance"
                 )
-            xm = x0 + 0.5 * span
+            xm = x0 + 0.5 * (x1 - x0)
             zm = self.evaluate(xm)
             refine(x0, z0, xm, zm, depth + 1)
             refine(xm, zm, x1, z1, depth + 1)
 
-        first = self.points[0]
-        result.append((first.x_mm, first.z_mm))
+        result.append((self.start_x_mm, self.evaluate(self.start_x_mm)))
         for left, right in zip(self.points, self.points[1:]):
             refine(left.x_mm, left.z_mm, right.x_mm, right.z_mm, 0)
         return tuple(result)
