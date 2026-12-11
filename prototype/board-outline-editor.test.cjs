@@ -419,3 +419,26 @@ test('JSON import rejects asymmetric geometry instead of silently mirroring and 
     /Importkontur ungültig.*nicht symmetrisch/
   );
 });
+
+test('adaptive Bezier flattening refines curved spans and preserves exact endpoints', () => {
+  const app = createHarness();
+  const curve = {
+    p0: {x:0,y:0}, p1: {x:0,y:100},
+    p2: {x:100,y:100}, p3: {x:100,y:0}
+  };
+  const loose = vm.runInContext(
+    'flattenBezierAdaptive(curve.p0,curve.p1,curve.p2,curve.p3,2,16)',
+    vm.createContext({...app.context, curve})
+  );
+  const tight = vm.runInContext(
+    'flattenBezierAdaptive(curve.p0,curve.p1,curve.p2,curve.p3,0.02,16)',
+    vm.createContext({...app.context, curve})
+  );
+  assert.ok(loose.length > 2, 'curved spans must be subdivided');
+  assert.ok(tight.length > loose.length, 'smaller geometric tolerance must refine further');
+  assert.deepEqual(
+    [tight[0].x,tight[0].y,tight[tight.length-1].x,tight[tight.length-1].y],
+    [0,0,100,0],
+    'subdivision must retain both cubic endpoints'
+  );
+});
