@@ -83,6 +83,26 @@ class LongitudinalProfileTests(unittest.TestCase):
             self.assertIn((left.x_mm, left.z_mm), samples)
             self.assertIn((right.x_mm, right.z_mm), samples)
 
+    def test_adaptive_sampling_bounds_actual_cubic_chord_deviation(self):
+        profile = LongitudinalProfile((
+            LongitudinalProfilePoint(0.0, 0.0, 0.08),
+            LongitudinalProfilePoint(100.0, 5.0, -0.03),
+        ))
+        tolerance = 0.05
+        samples = profile.adaptive_sample(tolerance)
+        self.assertGreater(len(samples), 2)
+
+        # Dense independent verification of every emitted chord. This is a
+        # regression check; the implementation itself checks analytic extrema.
+        observed_max = 0.0
+        for (x0, z0), (x1, z1) in zip(samples, samples[1:]):
+            for index in range(1, 1000):
+                t = index / 1000.0
+                x = x0 + t * (x1 - x0)
+                chord_z = z0 + t * (z1 - z0)
+                observed_max = max(observed_max, abs(profile.evaluate(x) - chord_z))
+        self.assertLessEqual(observed_max, tolerance + 1e-10)
+
     def test_adaptive_sampling_rejects_invalid_tolerance_and_depth(self):
         profile = self.profile()
         for tolerance in (0.0, -1.0, float("nan"), float("inf")):
