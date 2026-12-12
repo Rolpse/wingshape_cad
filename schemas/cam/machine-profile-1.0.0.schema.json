@@ -60,7 +60,37 @@
       }
     }
   },
+  "allOf": [
+    {
+      "oneOf": [
+        {
+          "properties": {
+            "travel_limits": {
+              "properties": {"X": {"type": "null"}, "Y": {"type": "null"}, "Z": {"type": "null"}}
+            }
+          }
+        },
+        {
+          "properties": {
+            "travel_limits": {
+              "properties": {
+                "X": {"$ref": "#/$defs/axisLimitObject"},
+                "Y": {"$ref": "#/$defs/axisLimitObject"},
+                "Z": {"$ref": "#/$defs/axisLimitObject"}
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
   "$defs": {
+    "axisLimitObject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["minimum", "maximum"],
+      "properties": {"minimum": {"type": "number"}, "maximum": {"type": "number"}}
+    },
     "axisLimit": {
       "type": ["object", "null"],
       "additionalProperties": false,
