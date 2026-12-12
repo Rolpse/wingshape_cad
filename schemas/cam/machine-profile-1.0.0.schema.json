@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Rolpse/wingshape_cad/blob/main/schemas/cam/machine-profile-1.0.0.schema.json",
+  "title": "SurfWing CAM machine profile 1.0.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "machine", "controller", "units", "travel_limits", "maximum_feed", "spindle", "calibration"],
+  "properties": {
+    "schema_version": {"const": "1.0.0"},
+    "machine": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "axes"],
+      "properties": {
+        "id": {"const": "MOCNC"},
+        "axes": {"const": ["X", "Y", "Z"]}
+      }
+    },
+    "controller": {
+      "type": "object", "additionalProperties": false,
+      "required": ["board", "sender", "sender_version"],
+      "properties": {
+        "board": {"const": "Arduino UNO"},
+        "sender": {"const": "Estlcam"},
+        "sender_version": {"type": ["string", "null"]}
+      }
+    },
+    "units": {"enum": ["mm", "inch", null]},
+    "travel_limits": {
+      "type": "object", "additionalProperties": false,
+      "required": ["X", "Y", "Z"],
+      "properties": {
+        "X": {"$ref": "#/$defs/axisLimit"},
+        "Y": {"$ref": "#/$defs/axisLimit"},
+        "Z": {"$ref": "#/$defs/axisLimit"}
+      }
+    },
+    "maximum_feed": {"type": ["number", "null"], "exclusiveMinimum": 0},
+    "spindle": {
+      "type": "object", "additionalProperties": false,
+      "required": ["maximum_rpm", "control_verified"],
+      "properties": {
+        "maximum_rpm": {"type": ["number", "null"], "exclusiveMinimum": 0},
+        "control_verified": {"const": false}
+      }
+    },
+    "calibration": {
+      "type": "object", "additionalProperties": false,
+      "required": ["steps_per_unit", "work_zero_verified"],
+      "properties": {
+        "steps_per_unit": {
+          "type": "object", "additionalProperties": false,
+          "required": ["X", "Y", "Z"],
+          "properties": {
+            "X": {"type": ["number", "null"], "exclusiveMinimum": 0},
+            "Y": {"type": ["number", "null"], "exclusiveMinimum": 0},
+            "Z": {"type": ["number", "null"], "exclusiveMinimum": 0}
+          }
+        },
+        "work_zero_verified": {"const": false}
+      }
+    }
+  },
+  "$defs": {
+    "axisLimit": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["minimum", "maximum"],
+      "properties": {
+        "minimum": {"type": "number"},
+        "maximum": {"type": "number"}
+      }
+    }
+  }
+}
