@@ -11,9 +11,9 @@ class NCParserHardeningTests(unittest.TestCase):
         )
 
     def test_accepts_safe_explicit_linear_fixture(self):
-        program = "(synthetic parser fixture; NOT FOR MACHINE EXECUTION)
+        program = """(synthetic parser fixture; NOT FOR MACHINE EXECUTION)
 N10 G00 X0 Y0 Z10
-N20 G01 X10 Y5 Z0 F1200"
+N20 G01 X10 Y5 Z0 F1200"""
         report = self.validator.validate(program)
         self.assertTrue(report.ok, report.errors)
         self.assertEqual(report.motion_lines, 2)
@@ -46,8 +46,8 @@ N20 G01 X10 Y5 Z0 F1200"
                 EstlcamNCValidator(maximum_feed=value)
 
     def test_failed_line_does_not_update_position(self):
-        report = self.validator.validate("G00 X1 Y1 Z1
-G01 X200 Y2 Z2 F100")
+        report = self.validator.validate("""G00 X1 Y1 Z1
+G01 X200 Y2 Z2 F100""")
         self.assertFalse(report.ok)
         self.assertEqual(report.final_position, {"X": 1.0, "Y": 1.0, "Z": 1.0})
 
