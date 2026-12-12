@@ -372,5 +372,15 @@ class ShapeDocumentSchemaTests(unittest.TestCase):
         self.assertTrue(any("centreline anchor" in error and "finite vec2" in error for error in errors))
 
 
+    def test_v02_rejects_stale_pair_reference_even_when_constraint_disabled(self):
+        doc=fixture("wingfoil-board-0.1.json"); doc["schema_version"]="0.2.0"
+        anchors=doc["curves"][0]["anchors"]
+        doc["mirror_constraints"]=[{"id":"mc-disabled","curve_id":"curve-outline","enabled":False,"revision":0,
+          "axis":{"type":"board_centerline_y0"},"centerline_anchor_ids":[],
+          "anchor_pairs":[{"id":"pair-disabled","left_anchor_id":anchors[0]["id"],"right_anchor_id":"deleted-anchor"}]}]
+        errors=validate_document(doc)
+        self.assertTrue(any("missing or stale anchor reference deleted-anchor" in e for e in errors),errors)
+
+
 if __name__ == "__main__":
     unittest.main()
