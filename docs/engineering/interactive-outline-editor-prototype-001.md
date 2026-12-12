@@ -53,7 +53,7 @@ This is a planform-to-document bridge, not a complete board rebuild. The section
 
 - The least-squares deletion fit approximates the two-piece curve with a single cubic. It is not a constrained NURBS refit; the reported conservative bound is for the parameter-matched curve pair used by this editor.
 - Deletion and insertion are geometric operations, but the prototype still needs broader edge-case tests for very short spans, nearly coincident anchors and extreme handle magnitudes.
-- The self-intersection check uses a 64-step polyline approximation per cubic segment. It is an early screen, not an exact proof of curve simplicity; very narrow crossings and near-tangencies need stronger adaptive intersection testing.
+- The self-intersection check adaptively subdivides cubic Bézier segments to a 0.02 mm flatness tolerance before testing the resulting polyline. If the maximum subdivision depth (16) is reached before that tolerance is met, geometry validation fails closed instead of silently accepting a coarser approximation. This remains a numerical polyline screen, not an exact proof of curve simplicity; very narrow crossings and near-tangencies still require dedicated intersection tests.
 - Cross-section view is a placeholder and is not generated from the board geometry.
 - The browser editor does not yet write Shape Document JSON directly; the separate Python adapter performs that conversion. The editor and adapter are not yet connected to the analytic geometry kernel or 3D loft.
 - No CAD kernel, editable deck/bottom/rail surfaces, STEP/STL export or CAM connection is present.
