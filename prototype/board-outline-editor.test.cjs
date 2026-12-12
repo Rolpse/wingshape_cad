@@ -442,3 +442,18 @@ test('adaptive Bezier flattening refines curved spans and preserves exact endpoi
     'subdivision must retain both cubic endpoints'
   );
 });
+
+test('adaptive Bezier flattening fails closed when max depth cannot meet tolerance', () => {
+  const app = createHarness();
+  const curve = {
+    p0: {x:0,y:0}, p1: {x:0,y:100},
+    p2: {x:100,y:100}, p3: {x:100,y:0}
+  };
+  assert.throws(
+    () => vm.runInContext(
+      'flattenBezierAdaptive(curve.p0,curve.p1,curve.p2,curve.p3,0.001,0)',
+      vm.createContext({...app.context, curve})
+    ),
+    /maximale Tiefe.*geometrische Toleranz/
+  );
+});
