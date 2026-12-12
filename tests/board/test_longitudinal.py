@@ -103,6 +103,26 @@ class LongitudinalProfileTests(unittest.TestCase):
                 observed_max = max(observed_max, abs(profile.evaluate(x) - chord_z))
         self.assertLessEqual(observed_max, tolerance + 1e-10)
 
+    def test_adaptive_sampling_is_scale_invariant_for_tiny_profiles(self):
+        points = (
+            LongitudinalProfilePoint(0.0, 0.0, 0.08),
+            LongitudinalProfilePoint(100.0, 5.0, -0.03),
+        )
+        unit_profile = LongitudinalProfile(points)
+        scale = 1e-16
+        tiny_profile = LongitudinalProfile(tuple(
+            LongitudinalProfilePoint(p.x_mm, p.z_mm * scale, p.dz_dx * scale)
+            for p in points
+        ))
+        unit_samples = unit_profile.adaptive_sample(0.05)
+        tiny_samples = tiny_profile.adaptive_sample(0.05 * scale)
+        self.assertEqual(
+            tuple(x for x, _ in unit_samples),
+            tuple(x for x, _ in tiny_samples),
+        )
+        for (_, unit_z), (_, tiny_z) in zip(unit_samples, tiny_samples):
+            self.assertAlmostEqual(tiny_z / scale, unit_z, places=12)
+
     def test_adaptive_sampling_rejects_invalid_tolerance_and_depth(self):
         profile = self.profile()
         for tolerance in (0.0, -1.0, float("nan"), float("inf")):
