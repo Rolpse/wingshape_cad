@@ -14,9 +14,15 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-SCHEMA_VERSION = "0.1.0"
+SCHEMA_VERSION = "0.2.0"
+SUPPORTED_SCHEMA_VERSIONS = ("0.1.0", "0.2.0")
 DOCUMENT_TYPE = "surfwing.shape"
-_SCHEMA_PATH = Path(__file__).resolve().parents[2] / "schemas" / f"shape-document-{SCHEMA_VERSION}.schema.json"
+_SCHEMA_DIR = Path(__file__).resolve().parents[2] / "schemas"
+
+def _schema_path(version: str) -> Path:
+    if version not in SUPPORTED_SCHEMA_VERSIONS:
+        raise ValueError(f"Unsupported shape schema version: {version}")
+    return _SCHEMA_DIR / f"shape-document-{version}.schema.json"
 _NAMESPACE = uuid.UUID("bc55f77d-7a4a-4f61-a0c7-4bcece7e7021")
 
 
@@ -28,8 +34,8 @@ class ShapeDocumentError(ValueError):
         super().__init__("Shape document invalid:\n- " + "\n- ".join(errors))
 
 
-def load_schema() -> dict[str, Any]:
-    return json.loads(_SCHEMA_PATH.read_text(encoding="utf-8"))
+def load_schema(version: str = SCHEMA_VERSION) -> dict[str, Any]:
+    return json.loads(_schema_path(version).read_text(encoding="utf-8"))
 
 
 def convert_length(value: float, unit: str) -> float:
@@ -142,10 +148,13 @@ def validate_document(document: dict[str, Any], *, use_json_schema: bool = True)
         return ["root must be an object"]
     _finite_tree(document, "$", errors)
 
-    if use_json_schema:
+    version = document.get("schema_version")
+    if version not in SUPPORTED_SCHEMA_VERSIONS:
+        errors.append(f"unsupported schema_version {version!r}; supported: {', '.join(SUPPORTED_SCHEMA_VERSIONS)}")
+    if use_json_schema and version in SUPPORTED_SCHEMA_VERSIONS:
         try:
             import jsonschema  # optional dependency
-            jsonschema.Draft202012Validator(load_schema()).validate(document)
+            jsonschema.Draft202012Validator(load_schema(version)).validate(document)
         except ImportError:
             pass
         except Exception as exc:
@@ -153,8 +162,8 @@ def validate_document(document: dict[str, Any], *, use_json_schema: bool = True)
 
     if document.get("document_type") != DOCUMENT_TYPE:
         errors.append("document_type must be surfwing.shape")
-    if document.get("schema_version") != SCHEMA_VERSION:
-        errors.append(f"schema_version must be {SCHEMA_VERSION}; migrate explicitly")
+    if document.get("schema_version") not in SUPPORTED_SCHEMA_VERSIONS:
+        errors.append(f"schema_version must be one of {SUPPORTED_SCHEMA_VERSIONS}; migrate explicitly")
     if not document.get("model_id") or not document.get("name"):
         errors.append("model_id and name are required")
     if document.get("units") != {"length": "mm", "angle": "rad"}:
@@ -256,6 +265,9 @@ def validate_document(document: dict[str, Any], *, use_json_schema: bool = True)
     patch_ids=set()
     component_ids=set()
     feature_ids=set()
+
+    if version == "0.1.0" and "mirror_constraints" in document:
+        errors.append("schema 0.1.0 must not contain mirror_constraints")
 
     if isinstance(board,dict):
         outline_id=board.get("outline_curve_id")
@@ -367,6 +379,92 @@ def validate_document(document: dict[str, Any], *, use_json_schema: bool = True)
                 if cur in seen: errors.append(f"foil attachment cycle involving component {cid}"); break
                 seen.add(cur); cur=parents[cur]
 
+
+    if version == "0.2.0":
+        constraints = document.get("mirror_constraints", [])
+        if not isinstance(constraints, list):
+            errors.append("mirror_constraints must be an array")
+        else:
+            constraint_ids=set()
+            paired_anchors=set()
+            centerline_anchors=set()
+            constrained_curves=set()
+            anchors_by_curve={cid:{a.get("id"):a for a in c.get("anchors",[]) if isinstance(a,dict)}
+                              for cid,c in curve_by_id.items()}
+            for constraint in constraints:
+                if not isinstance(constraint,dict):
+                    errors.append("mirror constraint must be an object"); continue
+                cid=constraint.get("id")
+                if not cid: errors.append("mirror constraint missing stable id")
+                elif cid in constraint_ids or cid in entities: errors.append(f"duplicate semantic id {cid!r}")
+                constraint_ids.add(cid)
+                curve_id=constraint.get("curve_id")
+                curve=curve_by_id.get(curve_id)
+                if not curve or curve.get("dimension")!=2 or curve.get("role")!="outline_xy":
+                    errors.append(f"mirror constraint {cid}: curve must reference a 2D outline_xy curve")
+                    anchors={}
+                elif not isinstance(board, dict) or curve_id != board.get("outline_curve_id"):
+                    errors.append(f"mirror constraint {cid}: curve must reference the board's outline_curve_id")
+                    anchors=anchors_by_curve.get(curve_id,{})
+                else:
+                    anchors=anchors_by_curve.get(curve_id,{})
+                    if curve_id in constrained_curves:
+                        errors.append(f"mirror constraint {cid}: duplicate constraint for outline curve {curve_id}")
+                    constrained_curves.add(curve_id)
+                if constraint.get("axis") != {"type":"board_centerline_y0"}:
+                    errors.append(f"mirror constraint {cid}: axis must be board_centerline_y0 (Y=0)")
+                local_center=set()
+                for aid in constraint.get("centerline_anchor_ids",[]):
+                    if aid not in anchors: errors.append(f"mirror constraint {cid}: missing centreline anchor {aid}")
+                    if aid in local_center or aid in centerline_anchors: errors.append(f"mirror constraint {cid}: duplicate centreline anchor {aid}")
+                    local_center.add(aid); centerline_anchors.add(aid)
+                    a=anchors.get(aid)
+                    if a:
+                        vectors=(a.get("position"),a.get("incoming_handle"),a.get("outgoing_handle"))
+                        valid_centerline_vectors=all(
+                            isinstance(vector,list) and len(vector)==2
+                            and all(isinstance(value,(int,float)) and math.isfinite(value) for value in vector)
+                            for vector in vectors
+                        )
+                        if not valid_centerline_vectors:
+                            errors.append(f"mirror constraint {cid}: centreline anchor {aid} position and handles must be finite vec2 values")
+                        elif any(abs(vector[1])>1e-9 for vector in vectors):
+                            errors.append(f"mirror constraint {cid}: centreline anchor {aid} and handles must lie on Y=0")
+                local_used=set()
+                for pair in constraint.get("anchor_pairs",[]):
+                    if not isinstance(pair,dict): errors.append(f"mirror constraint {cid}: pair must be object"); continue
+                    pid=pair.get("id")
+                    if not pid: errors.append(f"mirror constraint {cid}: pair missing stable id")
+                    elif pid in entities or pid in constraint_ids: errors.append(f"duplicate semantic id {pid!r}")
+                    constraint_ids.add(pid)
+                    left,right=pair.get("left_anchor_id"),pair.get("right_anchor_id")
+                    if left==right: errors.append(f"mirror pair {pid}: partner IDs must differ")
+                    for aid in (left,right):
+                        if aid not in anchors: errors.append(f"mirror pair {pid}: missing or stale anchor reference {aid}")
+                        if aid in local_used or aid in paired_anchors or aid in centerline_anchors:
+                            errors.append(f"mirror pair {pid}: anchor {aid} is reused")
+                        local_used.add(aid); paired_anchors.add(aid)
+                    a,b=anchors.get(left),anchors.get(right)
+                    if constraint.get("enabled") and a and b:
+                        fields=("position","incoming_handle","outgoing_handle")
+                        valid_vectors=all(
+                            isinstance(anchor.get(field),list) and len(anchor[field])==2
+                            and all(isinstance(value,(int,float)) and math.isfinite(value) for value in anchor[field])
+                            for anchor in (a,b) for field in fields
+                        )
+                        if not valid_vectors:
+                            errors.append(f"mirror pair {pid}: anchor positions and handles must be finite vec2 values")
+                        else:
+                            for source_field,target_field in (("position","position"),("incoming_handle","outgoing_handle"),("outgoing_handle","incoming_handle")):
+                                av=a[source_field]; bv=b[target_field]
+                                if any(abs(x-y)>1e-9 for x,y in zip((av[0],-av[1]),bv)):
+                                    errors.append(f"mirror pair {pid}: {source_field} reflection residual exceeds 1e-9 mm")
+                if constraint.get("enabled"):
+                    covered=local_used | local_center
+                    missing=sorted(set(anchors)-covered)
+                    if missing:
+                        errors.append(f"mirror constraint {cid}: enabled constraint has unpaired outline anchors {missing}")
+
     graph=document.get("feature_graph",{})
     nodes=graph.get("nodes",[]) if isinstance(graph,dict) else []
     register(nodes,"feature nodes")
@@ -430,7 +528,6 @@ def validate_document(document: dict[str, Any], *, use_json_schema: bool = True)
                 errors.append("derived solid volume must be positive")
     return errors
 
-
 def validate_shape_document(document: dict[str, Any]) -> None:
     errors=validate_document(document)
     if errors: raise ShapeDocumentError(errors)
@@ -445,6 +542,77 @@ def loads_document(text: str) -> dict[str, Any]:
     document=json.loads(text)
     validate_shape_document(document)
     return document
+
+
+
+def migrate_document_0_1_to_0_2(document: dict[str, Any], *, residual_tolerance_mm: float = 0.01) -> dict[str, Any]:
+    """Losslessly upgrade a v0.1 document; infer one outline constraint only if pairing is unique.
+
+    If inference is ambiguous or outside tolerance, the geometry is preserved and
+    symmetry remains disabled (empty mirror_constraints plus a warning).
+    """
+    if not isinstance(document, dict) or document.get("schema_version") != "0.1.0":
+        raise ShapeDocumentError(["migration requires a schema_version 0.1.0 document"])
+    if not math.isfinite(residual_tolerance_mm) or residual_tolerance_mm < 0:
+        raise ValueError("residual_tolerance_mm must be finite and non-negative")
+    result=copy.deepcopy(document)
+    result["schema_version"]="0.2.0"
+    result["mirror_constraints"]=[]
+    board=result.get("board")
+    outline_id=board.get("outline_curve_id") if isinstance(board,dict) else None
+    curve=next((c for c in result.get("curves",[]) if c.get("id")==outline_id),None)
+    anchors=curve.get("anchors",[]) if isinstance(curve,dict) else []
+    warnings=[]
+    if curve and curve.get("dimension")==2 and curve.get("role")=="outline_xy" and len(anchors)>=3:
+        by_id={a.get("id"):a for a in anchors}
+        center=[]
+        remaining=[]
+        for a in anchors:
+            p=a.get("position",[])
+            hi=a.get("incoming_handle",[])
+            ho=a.get("outgoing_handle",[])
+            if len(p)==2 and len(hi)==2 and len(ho)==2 and max(abs(p[1]),abs(hi[1]),abs(ho[1]))<=residual_tolerance_mm:
+                center.append(a["id"])
+            else:
+                remaining.append(a)
+        pairs=[]
+        used=set()
+        ambiguous=False
+        def residual(a,b):
+            vals=[]
+            for source,target in (("position","position"),("incoming_handle","outgoing_handle"),("outgoing_handle","incoming_handle")):
+                av=a[source]; bv=b[target]
+                vals.extend((abs(av[0]-bv[0]),abs(-av[1]-bv[1])))
+            return max(vals,default=0.0)
+        for a in remaining:
+            if a["id"] in used: continue
+            candidates=[b for b in remaining if b["id"]!=a["id"] and b["id"] not in used
+                        and residual(a,b)<=residual_tolerance_mm]
+            if len(candidates)!=1:
+                ambiguous=True; break
+            b=candidates[0]
+            reverse=[c for c in remaining if c["id"]!=b["id"] and c["id"] not in used and residual(b,c)<=residual_tolerance_mm]
+            if len(reverse)!=1 or reverse[0]["id"]!=a["id"]:
+                ambiguous=True; break
+            left,right=sorted((a,b),key=lambda x:x["position"][1])
+            pair_id=_stable_id(result["model_id"],f"mirror-pair:{left['id']}:{right['id']}")
+            pairs.append({"id":pair_id,"left_anchor_id":left["id"],"right_anchor_id":right["id"]})
+            used.update((a["id"],b["id"]))
+        if not ambiguous and len(used)+len(center)==len(anchors) and pairs:
+            result["mirror_constraints"]=[{
+                "id":_stable_id(result["model_id"],f"mirror-constraint:{outline_id}"),
+                "curve_id":outline_id,"enabled":True,"revision":0,
+                "axis":{"type":"board_centerline_y0"},
+                "centerline_anchor_ids":sorted(center),
+                "anchor_pairs":sorted(pairs,key=lambda p:p["id"])
+            }]
+        else:
+            warnings.append({"code":"MIRROR_NOT_INFERRED","message":f"Outline mirror pairing was not unique or exceeded {residual_tolerance_mm:g} mm; geometry preserved and symmetry left disabled.","severity":"warning"})
+    else:
+        warnings.append({"code":"MIRROR_NOT_INFERRED","message":"No eligible 2D outline_xy curve; geometry preserved and symmetry left disabled.","severity":"warning"})
+    result.setdefault("derived",{}).setdefault("validation",[]).extend(warnings)
+    validate_shape_document(result)
+    return result
 
 
 def apply_variant(base_document: dict[str, Any], variant: dict[str, Any]) -> dict[str, Any]:
