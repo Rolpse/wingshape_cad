@@ -210,7 +210,12 @@ function pointLineDistance(p,a,b){
  const points=[];
  for(let i=0;i<a.length;i++){
   const p=segmentPoints(a[i],a[(i+1)%a.length]);
-  const flattened=flattenBezierAdaptive(p[0],p[1],p[2],p[3],0.02,16);
+  let flattened;
+  try {
+   flattened=flattenBezierAdaptive(p[0],p[1],p[2],p[3],0.02,16);
+  } catch(error) {
+   return {valid:false,reason:'Geometrieprüfung nicht zuverlässig möglich: '+error.message};
+  }
   if(i===0)points.push(...flattened);
   else points.push(...flattened.slice(1));
  }
