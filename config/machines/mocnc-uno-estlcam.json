@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0.0",
+  "machine": {"id": "MOCNC", "axes": ["X", "Y", "Z"]},
+  "controller": {"board": "Arduino UNO", "sender": "Estlcam", "sender_version": null},
+  "units": null,
+  "travel_limits": {"X": null, "Y": null, "Z": null},
+  "maximum_feed": null,
+  "spindle": {"maximum_rpm": null, "control_verified": false},
+  "calibration": {
+    "steps_per_unit": {"X": null, "Y": null, "Z": null},
+    "work_zero_verified": false
+  }
+}
