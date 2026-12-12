@@ -134,19 +134,29 @@ class LongitudinalProfile:
 
             candidates = [0.0, 1.0]
             qa, qb, qc = 3.0 * a, 2.0 * b, c
-            if abs(qa) <= 1e-15:
-                if abs(qb) > 1e-15:
+            coefficient_scale = max(abs(qa), abs(qb), abs(qc))
+            linear_threshold = 16.0 * math.ulp(1.0) * coefficient_scale
+            if abs(qa) <= linear_threshold:
+                if abs(qb) > linear_threshold:
                     root = -qc / qb
                     if 0.0 < root < 1.0:
                         candidates.append(root)
             else:
-                discriminant = qb * qb - 4.0 * qa * qc
-                if discriminant >= 0.0:
-                    root_disc = math.sqrt(discriminant)
-                    for root in (
-                        (-qb - root_disc) / (2.0 * qa),
-                        (-qb + root_disc) / (2.0 * qa),
-                    ):
+                product = 4.0 * qa * qc
+                discriminant = qb * qb - product
+                discriminant_roundoff = (
+                    32.0 * math.ulp(1.0) * (qb * qb + abs(product))
+                )
+                if discriminant >= -discriminant_roundoff:
+                    root_disc = math.sqrt(max(0.0, discriminant))
+                    # The q-form avoids cancellation when |qb| is close to
+                    # sqrt(discriminant); the second root follows from Vieta.
+                    q_value = -0.5 * (qb + math.copysign(root_disc, qb))
+                    if q_value == 0.0:
+                        roots = (-qb / (2.0 * qa),)
+                    else:
+                        roots = (q_value / qa, qc / q_value)
+                    for root in roots:
                         if 0.0 < root < 1.0:
                             candidates.append(root)
             return max(abs(((a * t + b) * t + c) * t) for t in candidates)
