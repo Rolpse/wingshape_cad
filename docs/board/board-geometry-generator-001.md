@@ -31,14 +31,18 @@ surface or a machine-qualified model.
 ## Adaptive longitudinal mesh sampling
 
 A board definition may set `rocker_max_deviation_mm` together with
-`rocker_profile`. The generator then unions the profile's adaptive X samples
-with the regular per-station samples before evaluating the transverse station
-parameters. This increases longitudinal mesh density in curved rocker regions
-without changing the transverse perimeter sampling.
+`rocker_profile`. The generator unions adaptive profile X samples with the
+regular station samples before evaluating transverse station parameters.
+This increases longitudinal mesh density in curved rocker regions without
+changing transverse perimeter sampling.
 
-The adaptive profile sampler checks vertical chord deviation at three interior
-fractions per recursive interval. Its tolerance is therefore a deterministic
-refinement criterion, not a certified global Hausdorff or surface-error bound.
+For each candidate interval contained in one Hermite segment, the sampler
+forms the cubic difference between the profile and its endpoint chord, then
+evaluates its extrema at the real roots of the quadratic derivative and at the
+interval endpoints. The tolerance therefore bounds the vertical rocker
+centreline chord deviation per accepted interval, up to floating-point
+rounding. It is not a Hausdorff bound for the complete 3D surface and does not
+control transverse-profile or rail interpolation error.
 The setting is optional; when omitted, the previous fixed sampling schedule is
 preserved. Adaptive rocker sampling requires a finite positive tolerance and a
 profile covering the complete board X domain.
