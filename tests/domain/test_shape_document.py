@@ -200,6 +200,7 @@ class ShapeDocumentSchemaTests(unittest.TestCase):
         self.assertEqual(one["model_id"],two["model_id"])
         self.assertEqual(one["board"]["stations"][0]["width_mm"],0.001)
         self.assertEqual(one["board"]["legacy_source"],legacy)
+        self.assertEqual(one["mirror_constraints"],[])
         self.assertTrue(any(v["code"]=="LEGACY_APPROX" for v in one["derived"]["validation"]))
         validate_shape_document(one)
 
