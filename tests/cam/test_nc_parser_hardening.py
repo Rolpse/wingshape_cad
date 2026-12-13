@@ -45,6 +45,17 @@ N20 G01 X10 Y5 Z0 F1200"""
             with self.subTest(value=value), self.assertRaises(ValueError):
                 EstlcamNCValidator(maximum_feed=value)
 
+
+    def test_lexical_errors_report_line_and_column(self):
+        report = self.validator.validate("G01 X1 @Y2")
+        self.assertFalse(report.ok)
+        self.assertTrue(any("line 1, column 8" in error for error in report.errors), report.errors)
+
+    def test_trailing_syntax_reports_column(self):
+        report = self.validator.validate("G01 X1 @")
+        self.assertFalse(report.ok)
+        self.assertTrue(any("line 1, column 8" in error for error in report.errors), report.errors)
+
     def test_failed_line_does_not_update_position(self):
         report = self.validator.validate("""G00 X1 Y1 Z1
 G01 X200 Y2 Z2 F100""")
