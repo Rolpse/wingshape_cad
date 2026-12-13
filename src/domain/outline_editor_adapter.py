@@ -53,16 +53,62 @@ def _bezier(p0, p1, p2, p3, t: float) -> tuple[float, float]:
     )
 
 
-def _flatten_outline(anchors: list[dict[str, Any]], steps: int = 96) -> list[tuple[float, float]]:
-    points = [(anchors[0]["position"][1], anchors[0]["position"][0])]
+def _point_line_distance(point, start, end) -> float:
+    dx, dy = end[0] - start[0], end[1] - start[1]
+    length = math.hypot(dx, dy)
+    if length <= 1e-15:
+        return math.dist(point, start)
+    return abs(dx * (start[1] - point[1]) - (start[0] - point[0]) * dy) / length
+
+
+def _split_bezier_half(p0, p1, p2, p3):
+    """Split a cubic at t=0.5 using De Casteljau's construction."""
+    def midpoint(a, b):
+        return ((a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5)
+
+    p01, p12, p23 = midpoint(p0, p1), midpoint(p1, p2), midpoint(p2, p3)
+    p012, p123 = midpoint(p01, p12), midpoint(p12, p23)
+    center = midpoint(p012, p123)
+    return (p0, p01, p012, center), (center, p123, p23, p3)
+
+
+def _flatten_cubic_adaptive(p0, p1, p2, p3, tolerance_mm: float, max_depth: int):
+    flatness = max(
+        _point_line_distance(p1, p0, p3),
+        _point_line_distance(p2, p0, p3),
+    )
+    if flatness <= tolerance_mm:
+        return [p0, p3]
+    if max_depth <= 0:
+        raise ValueError(
+            f"adaptive Bézier subdivision could not meet {tolerance_mm:g} mm tolerance"
+        )
+    left, right = _split_bezier_half(p0, p1, p2, p3)
+    first = _flatten_cubic_adaptive(*left, tolerance_mm, max_depth - 1)
+    second = _flatten_cubic_adaptive(*right, tolerance_mm, max_depth - 1)
+    return first[:-1] + second
+
+
+def _flatten_outline(
+    anchors: list[dict[str, Any]],
+    tolerance_mm: float = 0.02,
+    max_depth: int = 16,
+) -> list[tuple[float, float]]:
+    if not math.isfinite(tolerance_mm) or tolerance_mm <= 0:
+        raise ValueError("adaptive Bézier tolerance must be positive and finite")
+    if not isinstance(max_depth, int) or isinstance(max_depth, bool) or max_depth < 0:
+        raise ValueError("adaptive Bézier max_depth must be a non-negative integer")
+    if not anchors:
+        raise ValueError("outline requires at least one anchor")
+    points: list[tuple[float, float]] = []
     for i, current in enumerate(anchors):
         nxt = anchors[(i + 1) % len(anchors)]
         p0 = (current["position"][1], current["position"][0])
         p1 = (current["outgoing_handle"][1], current["outgoing_handle"][0])
         p2 = (nxt["incoming_handle"][1], nxt["incoming_handle"][0])
         p3 = (nxt["position"][1], nxt["position"][0])
-        for k in range(1, steps + 1):
-            points.append(_bezier(p0, p1, p2, p3, k / steps))
+        flattened = _flatten_cubic_adaptive(p0, p1, p2, p3, tolerance_mm, max_depth)
+        points.extend(flattened if i == 0 else flattened[1:])
     return points
 
 
@@ -196,7 +242,8 @@ def merge_outline_into_shape_document(
 
     if len(anchors) < 3:
         raise ValueError("outline requires at least three valid anchors")
-    polyline = _flatten_outline(raw_anchors)
+    # Use the same bounded adaptive tolerance as the editor; fail closed if it cannot be met.
+    polyline = _flatten_outline(raw_anchors, tolerance_mm=0.02, max_depth=16)
     _check_simple_loop(polyline)
 
     result = copy.deepcopy(template_document)
