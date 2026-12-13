@@ -99,7 +99,7 @@ class EstlcamNCValidator:
             for match in _TOKEN_RE.finditer(line):
                 if line[cursor:match.start()].strip():
                     report.errors.append(
-                        f"line {line_no}: invalid text or unsupported syntax near {line[cursor:match.start()]!r}"
+                        f"line {line_no}, column {cursor + 1}: invalid text or unsupported syntax near {line[cursor:match.start()]!r}"
                     )
                     malformed = True
                     break
@@ -108,7 +108,7 @@ class EstlcamNCValidator:
             if malformed:
                 continue
             if line[cursor:].strip():
-                report.errors.append(f"line {line_no}: trailing invalid syntax")
+                report.errors.append(f"line {line_no}, column {cursor + 1}: trailing invalid syntax")
                 continue
             if not tokens:
                 report.errors.append(f"line {line_no}: no valid NC words")
