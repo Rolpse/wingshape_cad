@@ -265,5 +265,47 @@ class BoardGeometryTests(unittest.TestCase):
         self.assertLess(max(slope_errors), 2e-3)
 
 
+    def test_adaptive_mesh_ring_heights_follow_rocker_and_respect_chord_tolerance(self):
+        profile = LongitudinalProfile((
+            LongitudinalProfilePoint(-100.0, 0.0, 0.0),
+            LongitudinalProfilePoint(0.0, 20.0, 0.0),
+            LongitudinalProfilePoint(100.0, 0.0, 0.0),
+        ))
+        stations = (
+            BoardStation(-100.0, 0.0, 20.0),
+            BoardStation(0.0, 100.0, 20.0),
+            BoardStation(100.0, 0.0, 20.0),
+        )
+        tolerance = 0.1
+        definition = BoardDefinition(
+            "adaptive-rocker-check", stations, 48, 1,
+            rocker_profile=profile, rocker_max_deviation_mm=tolerance,
+        )
+        mesh = generate_board_mesh(definition)
+        ring_count = (len(mesh.vertices) - 2) // definition.perimeter_samples
+        ring_x = []
+        for ring in range(ring_count):
+            x, _, z = mesh.vertices[ring * definition.perimeter_samples]
+            ring_x.append(x)
+            # At perimeter index zero, the generator's deck centre is
+            # bottom_z + thickness + deck crown (3 mm by default).
+            self.assertAlmostEqual(z - 23.0, profile.evaluate(x), delta=1e-9)
+
+        self.assertEqual(ring_x, sorted(set(ring_x)))
+        self.assertGreater(len(ring_x), len(stations))
+        measured_error = 0.0
+        for x0, x1 in zip(ring_x, ring_x[1:]):
+            z0, z1 = profile.evaluate(x0), profile.evaluate(x1)
+            for index in range(1, 200):
+                fraction = index / 200.0
+                x = x0 + fraction * (x1 - x0)
+                chord_z = z0 + fraction * (z1 - z0)
+                measured_error = max(
+                    measured_error, abs(profile.evaluate(x) - chord_z)
+                )
+        self.assertLessEqual(measured_error, tolerance + 1e-9)
+        self.assertTrue(mesh.is_watertight)
+        self.assertGreater(mesh.volume_litres, 0.0)
+
 if __name__ == "__main__":
     unittest.main()
