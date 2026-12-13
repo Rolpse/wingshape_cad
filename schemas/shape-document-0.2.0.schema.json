@@ -14,6 +14,7 @@
     "coordinate_system",
     "frames",
     "curves",
+    "mirror_constraints",
     "feature_graph",
     "surface_recipe",
     "tolerance_profile",
