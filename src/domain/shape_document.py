@@ -716,7 +716,7 @@ def import_legacy_board_json(data: dict[str, Any], *, model_id: str | None = Non
                  "nose":{"shape_family":"round","boundary_curve_id":None,"parameters":{"legacy_approximation":True}},
                  "tail":{"shape_family":"round","boundary_curve_id":None,"parameters":{"legacy_approximation":True}},
                  "mounts":[],"legacy_source":copy.deepcopy(data)},
-        "foil_assembly":None,"feature_graph":{"nodes":[],"edges":[]},"surface_recipe":{"patches":[],"shared_boundaries":[]},
+        "foil_assembly":None,"mirror_constraints":[],"feature_graph":{"nodes":[],"edges":[]},"surface_recipe":{"patches":[],"shared_boundaries":[]},
         "tolerance_profile":{"curve_fit_mm":0.05,"section_fit_mm":0.05,"g0_mm":0.05,"g1_rad":math.radians(0.5),"g2_mm_inv":0.001,"sewing_mm":0.05,"tessellation_chord_mm":0.5,"tessellation_angle_rad":math.radians(5),"manufacturing_mm":0.5},
         "variants":[],"derived":{"source_revision":None,"properties":[],"validation":[{"code":"LEGACY_APPROX","message":"Outline, rocker and stringer reconstructed from stations; original legacy JSON retained verbatim in board.legacy_source.","severity":"warning"}]}
     }
