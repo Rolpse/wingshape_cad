@@ -33,6 +33,28 @@ def outline_fixture():
 
 
 class OutlineEditorAdapterTests(unittest.TestCase):
+
+    def test_adapter_flattening_is_adaptive_and_preserves_segment_endpoints(self):
+        from src.domain.outline_editor_adapter import _flatten_cubic_adaptive
+
+        p0, p1, p2, p3 = (0.0, 0.0), (0.0, 100.0), (100.0, 100.0), (100.0, 0.0)
+        coarse = _flatten_cubic_adaptive(p0, p1, p2, p3, 1.0, 16)
+        fine = _flatten_cubic_adaptive(p0, p1, p2, p3, 0.02, 16)
+        self.assertGreater(len(fine), len(coarse))
+        self.assertEqual(fine[0], p0)
+        self.assertEqual(fine[-1], p3)
+        self.assertEqual(coarse[0], p0)
+        self.assertEqual(coarse[-1], p3)
+
+    def test_adapter_adaptive_flattening_fails_closed_at_depth_limit(self):
+        from src.domain.outline_editor_adapter import _flatten_cubic_adaptive
+
+        with self.assertRaisesRegex(ValueError, "could not meet"):
+            _flatten_cubic_adaptive(
+                (0.0, 0.0), (0.0, 100.0), (100.0, 100.0), (100.0, 0.0),
+                tolerance_mm=0.001, max_depth=0,
+            )
+
     def test_segment_intersection_uses_length_tolerance_for_bounding_boxes(self):
         # A long segment must not treat a point 0.5 micrometres beyond its
         # endpoint as touching merely because orientation tolerance is mm^2.
