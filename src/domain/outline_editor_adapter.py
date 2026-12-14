@@ -30,7 +30,10 @@ def _finite_number(value: Any, label: str) -> float:
     # JSON booleans are Python integers, but must never be accepted as dimensions.
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{label} must be a JSON number")
-    number = float(value)
+    try:
+        number = float(value)
+    except OverflowError as exc:
+        raise ValueError(f"{label} is outside the supported numeric range") from exc
     if not math.isfinite(number):
         raise ValueError(f"{label} contains a non-finite number")
     return number
