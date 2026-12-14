@@ -205,6 +205,17 @@ class OutlineEditorAdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r"position\[0\] must be a JSON number"):
             merge_outline_into_shape_document(outline, copy.deepcopy(TEMPLATE))
 
+    def test_integer_overflow_is_rejected_as_a_value_error(self):
+        outline = outline_fixture()
+        outline["length_mm"] = 10 ** 10000
+        with self.assertRaisesRegex(ValueError, "outside the supported numeric range"):
+            merge_outline_into_shape_document(outline, copy.deepcopy(TEMPLATE))
+
+        outline = outline_fixture()
+        outline["anchors"][1]["position"][0] = 10 ** 10000
+        with self.assertRaisesRegex(ValueError, "outside the supported numeric range"):
+            merge_outline_into_shape_document(outline, copy.deepcopy(TEMPLATE))
+
     def test_duplicate_anchor_ids_and_non_finite_coordinates_are_rejected(self):
         outline = outline_fixture()
         outline["anchors"][1]["id"] = outline["anchors"][0]["id"]
