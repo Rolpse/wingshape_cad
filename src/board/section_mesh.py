@@ -10,6 +10,7 @@ from dataclasses import dataclass
 import math
 from typing import Sequence
 
+from src.board.longitudinal import LongitudinalProfile
 from src.board.sections import BoardCrossSection
 
 
@@ -48,6 +49,7 @@ def generate_section_loft_mesh(
     sections: Sequence[BoardCrossSection],
     lateral_samples: int = 48,
     longitudinal_samples_per_interval: int = 1,
+    rocker_profile: LongitudinalProfile | None = None,
 ) -> SectionLoftMesh:
     """Loft sections to a closed hull.
 
@@ -66,6 +68,10 @@ def generate_section_loft_mesh(
         raise ValueError("Sections must have strictly increasing x_mm")
     for section in sections:
         section.validate()
+    if rocker_profile is not None and (
+        rocker_profile.start_x_mm > xs[0] or rocker_profile.end_x_mm < xs[-1]
+    ):
+        raise ValueError("Rocker profile must cover the complete section X domain")
 
     u_values = [-1.0 + 2.0*i/lateral_samples for i in range(lateral_samples+1)]
     source_samples = []
@@ -84,7 +90,11 @@ def generate_section_loft_mesh(
             width = left[1] + (right[1]-left[1])*t
             deck = [a+(b-a)*t for a,b in zip(left[2],right[2])]
             bottom = [a+(b-a)*t for a,b in zip(left[3],right[3])]
-            if width <= 0 or any(d-b <= 0.1 for d,b in zip(deck,bottom)):
+            if rocker_profile is not None:
+                offset = rocker_profile.evaluate(x)
+                deck = [z + offset for z in deck]
+                bottom = [z + offset for z in bottom]
+            if width <= 0 or any(d-b <= 0.1 for d,b in zip(deck,bottom)): 
                 raise ValueError(f"Interpolated section at x={x:g} mm has invalid width/thickness")
             ring_samples.append((x,width,deck,bottom))
     ring_samples.append(source_samples[-1])
@@ -110,6 +120,10 @@ def generate_section_loft_mesh(
 
     for end_index,section in ((0,sections[0]),(len(ring_samples)-1,sections[-1])):
         bottom,deck=section.evaluate(0.0)
+        if rocker_profile is not None:
+            offset = rocker_profile.evaluate(section.x_mm)
+            bottom += offset
+            deck += offset
         cap_id=len(vertices)
         vertices.append((section.x_mm,0.0,(bottom+deck)/2.0))
         base=end_index*ring_size
