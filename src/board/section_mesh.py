@@ -97,7 +97,15 @@ def generate_section_loft_mesh(
             if width <= 0 or any(d-b <= 0.1 for d,b in zip(deck,bottom)): 
                 raise ValueError(f"Interpolated section at x={x:g} mm has invalid width/thickness")
             ring_samples.append((x,width,deck,bottom))
-    ring_samples.append(source_samples[-1])
+    last_sample = source_samples[-1]
+    if rocker_profile is not None:
+        offset = rocker_profile.evaluate(last_sample[0])
+        last_sample = (
+            last_sample[0], last_sample[1],
+            [z + offset for z in last_sample[2]],
+            [z + offset for z in last_sample[3]],
+        )
+    ring_samples.append(last_sample)
     if any(b[0] <= a[0] for a,b in zip(ring_samples,ring_samples[1:])):
         raise ValueError("Interpolated loft rings must be strictly increasing in x")
 
