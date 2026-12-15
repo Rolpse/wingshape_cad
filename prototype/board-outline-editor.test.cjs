@@ -420,6 +420,26 @@ test('JSON import rejects asymmetric geometry instead of silently mirroring and 
   );
 });
 
+
+test('adaptive Bezier flattening detects collinear control-point overshoot', () => {
+  const app = createHarness();
+  const curve = {
+    p0: {x:0,y:0}, p1: {x:100,y:0},
+    p2: {x:-100,y:0}, p3: {x:1,y:0}
+  };
+  const flattened = vm.runInContext(
+    'flattenBezierAdaptive(curve.p0,curve.p1,curve.p2,curve.p3,0.02,16)',
+    vm.createContext({...app.context, curve})
+  );
+  assert.ok(flattened.length > 2, 'collinear overshoot must not collapse to one chord');
+  assert.ok(Math.max(...flattened.map(p => p.x)) > 1);
+  assert.ok(Math.min(...flattened.map(p => p.x)) < 0);
+  assert.deepEqual(
+    [flattened[0].x,flattened[0].y,flattened.at(-1).x,flattened.at(-1).y],
+    [0,0,1,0]
+  );
+});
+
 test('adaptive Bezier flattening refines curved spans and preserves exact endpoints', () => {
   const app = createHarness();
   const curve = {

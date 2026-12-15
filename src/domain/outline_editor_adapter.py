@@ -56,12 +56,28 @@ def _bezier(p0, p1, p2, p3, t: float) -> tuple[float, float]:
     )
 
 
-def _point_line_distance(point, start, end) -> float:
+def _point_segment_distance(point, start, end) -> float:
     dx, dy = end[0] - start[0], end[1] - start[1]
-    length = math.hypot(dx, dy)
-    if length <= 1e-15:
+    length_squared = dx * dx + dy * dy
+    if length_squared <= 1e-30:
         return math.dist(point, start)
-    return abs(dx * (start[1] - point[1]) - (start[0] - point[0]) * dy) / length
+    projection = ((point[0] - start[0]) * dx + (point[1] - start[1]) * dy) / length_squared
+    projection = max(0.0, min(1.0, projection))
+    closest = (start[0] + projection * dx, start[1] + projection * dy)
+    return math.dist(point, closest)
+
+
+def _bezier_flatness(p0, p1, p2, p3) -> float:
+    """Bound obvious chord deviation, including collinear control-point overshoot."""
+    deviation = max(
+        _point_segment_distance(p1, p0, p3),
+        _point_segment_distance(p2, p0, p3),
+    )
+    control_polygon_length = (
+        math.dist(p0, p1) + math.dist(p1, p2) + math.dist(p2, p3)
+    )
+    chord_length = math.dist(p0, p3)
+    return max(deviation, 0.5 * (control_polygon_length - chord_length))
 
 
 def _split_bezier_half(p0, p1, p2, p3):
@@ -76,10 +92,7 @@ def _split_bezier_half(p0, p1, p2, p3):
 
 
 def _flatten_cubic_adaptive(p0, p1, p2, p3, tolerance_mm: float, max_depth: int):
-    flatness = max(
-        _point_line_distance(p1, p0, p3),
-        _point_line_distance(p2, p0, p3),
-    )
+    flatness = _bezier_flatness(p0, p1, p2, p3)
     if flatness <= tolerance_mm:
         return [p0, p3]
     if max_depth <= 0:

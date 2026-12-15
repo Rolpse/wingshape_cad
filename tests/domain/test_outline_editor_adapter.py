@@ -34,6 +34,22 @@ def outline_fixture():
 
 class OutlineEditorAdapterTests(unittest.TestCase):
 
+
+    def test_collinear_control_point_overshoot_is_not_mistaken_for_a_flat_chord(self):
+        from src.domain.outline_editor_adapter import _flatten_cubic_adaptive
+
+        # All controls lie on the chord's infinite line, but the curve doubles
+        # back far beyond the endpoint. Perpendicular line distance alone is 0.
+        points = _flatten_cubic_adaptive(
+            (0.0, 0.0), (100.0, 0.0), (-100.0, 0.0), (1.0, 0.0),
+            tolerance_mm=0.02, max_depth=16,
+        )
+        self.assertGreater(len(points), 2)
+        self.assertGreater(max(p[0] for p in points), 1.0)
+        self.assertLess(min(p[0] for p in points), 0.0)
+        self.assertEqual(points[0], (0.0, 0.0))
+        self.assertEqual(points[-1], (1.0, 0.0))
+
     def test_adapter_flattening_is_adaptive_and_preserves_segment_endpoints(self):
         from src.domain.outline_editor_adapter import _flatten_cubic_adaptive
 

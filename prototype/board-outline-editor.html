@@ -179,10 +179,22 @@ function pointLineDistance(p,a,b){
   const t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/len2));
   return Math.hypot(p.x-(a.x+t*dx),p.y-(a.y+t*dy));
  }
+ function pointSegmentDistance(p,a,b){
+  const dx=b.x-a.x,dy=b.y-a.y,len2=dx*dx+dy*dy;
+  if(len2<=1e-30)return Math.hypot(p.x-a.x,p.y-a.y);
+  const t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/len2));
+  return Math.hypot(p.x-(a.x+t*dx),p.y-(a.y+t*dy));
+ }
+ function bezierFlatness(a,b,c,d){
+  const deviation=Math.max(pointSegmentDistance(b,a,d),pointSegmentDistance(c,a,d));
+  const polygonLength=Math.hypot(b.x-a.x,b.y-a.y)+Math.hypot(c.x-b.x,c.y-b.y)+Math.hypot(d.x-c.x,d.y-c.y);
+  const chordLength=Math.hypot(d.x-a.x,d.y-a.y);
+  return Math.max(deviation,(polygonLength-chordLength)*0.5);
+ }
  function flattenBezierAdaptive(p0,p1,p2,p3,tolerance=0.02,maxDepth=16){
   const result=[point(p0.x,p0.y)];
   function split(a,b,c,d,depth){
-   const flatness=Math.max(pointLineDistance(b,a,d),pointLineDistance(c,a,d));
+   const flatness=bezierFlatness(a,b,c,d);
    if(flatness<=tolerance){result.push(point(d.x,d.y));return;}
    if(depth>=maxDepth){
     throw new Error('Adaptive Bézier-Unterteilung erreicht die maximale Tiefe, bevor die geometrische Toleranz eingehalten wird.');
