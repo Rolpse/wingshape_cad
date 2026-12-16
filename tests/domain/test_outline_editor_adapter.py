@@ -160,6 +160,34 @@ class OutlineEditorAdapterTests(unittest.TestCase):
         self.assertEqual(outline, before_outline)
         self.assertEqual(base, before_template)
 
+    def test_adjacent_coincident_anchors_are_rejected(self):
+        outline = outline_fixture()
+        outline["anchors"][1]["position"] = list(outline["anchors"][0]["position"])
+        with self.assertRaisesRegex(ValueError, "adjacent coincident anchors"):
+            merge_outline_into_shape_document(outline, copy.deepcopy(TEMPLATE))
+
+    def test_collinear_zero_area_outline_is_rejected(self):
+        outline = outline_fixture()
+        positions = [(-200.0, -800.0), (200.0, -200.0), (-100.0, 300.0), (150.0, 800.0)]
+        outline["anchors"] = [
+            {
+                "id": f"line-{index}",
+                "position": [x, y],
+                "incoming_handle": [x, y],
+                "outgoing_handle": [x, y],
+                "continuity": "corner",
+            }
+            for index, (x, y) in enumerate(positions)
+        ]
+        # All points and handles lie on y = 2.4*x +  -320.
+        for anchor in outline["anchors"]:
+            x, y = anchor["position"]
+            anchor["position"][1] = 2.4 * x - 320.0
+            anchor["incoming_handle"] = list(anchor["position"])
+            anchor["outgoing_handle"] = list(anchor["position"])
+        with self.assertRaisesRegex(ValueError, "zero or numerically negligible planform area"):
+            merge_outline_into_shape_document(outline, copy.deepcopy(TEMPLATE))
+
     def test_self_intersecting_outline_is_rejected(self):
         outline = outline_fixture()
         outline["anchors"] = [
