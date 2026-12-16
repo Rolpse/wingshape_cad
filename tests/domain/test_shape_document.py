@@ -383,5 +383,23 @@ class ShapeDocumentSchemaTests(unittest.TestCase):
         self.assertTrue(any("missing or stale anchor reference deleted-anchor" in e for e in errors),errors)
 
 
+    def test_v02_rejects_boolean_mirror_coordinates_without_jsonschema(self):
+        doc=fixture("wingfoil-board-0.1.json")
+        doc["schema_version"]="0.2.0"
+        anchors=doc["curves"][0]["anchors"]
+        left,right=anchors[0],anchors[-1]
+        right["position"]=[left["position"][0],-left["position"][1]]
+        right["incoming_handle"]=[left["outgoing_handle"][0],-left["outgoing_handle"][1]]
+        right["outgoing_handle"]=[left["incoming_handle"][0],-left["incoming_handle"][1]]
+        left["position"][0]=True
+        doc["mirror_constraints"]=[{
+            "id":"mirror-bool","curve_id":"curve-outline","enabled":True,"revision":0,
+            "axis":{"type":"board_centerline_y0"},"centerline_anchor_ids":[],
+            "anchor_pairs":[{"id":"pair-bool","left_anchor_id":left["id"],"right_anchor_id":right["id"]}]
+        }]
+        errors=validate_document(doc,use_json_schema=False)
+        self.assertTrue(any("finite vec2 values" in error for error in errors),errors)
+
+
 if __name__ == "__main__":
     unittest.main()
