@@ -5,10 +5,16 @@ inspection, but cannot be used to construct a machine-bounded validator.
 """
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any, Mapping
 
 from .estlcam_nc_validator import AxisLimit, EstlcamNCValidator
-from .machine_profile import MachineProfileError, validate_machine_profile
+from .machine_profile import (
+    DEFAULT_SCHEMA,
+    MachineProfileError,
+    load_machine_profile,
+    validate_machine_profile,
+)
 
 
 def build_validator_from_profile(
@@ -48,3 +54,17 @@ def build_validator_from_profile(
         allow_arcs=False,
         allow_spindle_words=False,
     )
+
+
+def load_validator_from_profile(
+    profile_path: str | Path,
+    *,
+    schema_path: str | Path = DEFAULT_SCHEMA,
+) -> EstlcamNCValidator:
+    """Load a profile from disk and fail closed if it cannot bound NC checks.
+
+    Unknown machine measurements are preserved by the loader and cause
+    validator construction to fail; no defaults are inferred.
+    """
+    profile = load_machine_profile(profile_path, schema_path=schema_path)
+    return build_validator_from_profile(profile)
