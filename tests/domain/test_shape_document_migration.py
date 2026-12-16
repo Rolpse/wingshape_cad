@@ -46,6 +46,16 @@ class ShapeDocumentMigrationPersistenceTests(unittest.TestCase):
         loaded = loads_document(encoded)
         repeated = migrate_document_0_1_to_0_2(source)
 
+        # Pair identity is semantic: reordering the source anchor array must not
+        # regenerate constraint or pair IDs.
+        reordered_source = copy.deepcopy(source)
+        reordered_outline = next(
+            curve for curve in reordered_source["curves"]
+            if curve["id"] == reordered_source["board"]["outline_curve_id"]
+        )
+        reordered_outline["anchors"].reverse()
+        reordered = migrate_document_0_1_to_0_2(reordered_source)
+
         # Persisted identities and migration warnings must survive serialization.
         self.assertEqual(loaded["mirror_constraints"], migrated["mirror_constraints"])
         self.assertEqual(
@@ -54,6 +64,9 @@ class ShapeDocumentMigrationPersistenceTests(unittest.TestCase):
         self.assertEqual(loaded["curves"], migrated["curves"])
         self.assertEqual(
             repeated["mirror_constraints"], migrated["mirror_constraints"]
+        )
+        self.assertEqual(
+            reordered["mirror_constraints"], migrated["mirror_constraints"]
         )
 
 
