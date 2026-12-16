@@ -177,6 +177,27 @@ def _check_simple_loop(points: list[tuple[float, float]]) -> None:
                 raise ValueError(f"outline self-intersection near sampled edges {i} and {j}")
 
 
+def _check_nondegenerate_outline(anchors: list[dict[str, Any]], points: list[tuple[float, float]]) -> None:
+    """Reject collapsed adjacent anchors and zero-area loops before station sampling."""
+    positions = [
+        _finite_pair(anchor.get("position"), f"anchor {anchor.get('id', index)} position")
+        for index, anchor in enumerate(anchors)
+    ]
+    for index, current in enumerate(positions):
+        following = positions[(index + 1) % len(positions)]
+        if math.dist(current, following) <= 1e-9:
+            raise ValueError(f"outline has adjacent coincident anchors at index {index}")
+
+    # The flattened closed loop includes its first point again at the end.
+    twice_area = sum(
+        a[0] * b[1] - b[0] * a[1]
+        for a, b in zip(points, points[1:])
+    )
+    scale = max(1.0, *(abs(value) for point in points for value in point))
+    if abs(twice_area) <= 1e-12 * scale * scale:
+        raise ValueError("outline has zero or numerically negligible planform area")
+
+
 def _width_at_longitudinal_x(points: list[tuple[float, float]], x_mm: float) -> float:
     intersections: list[float] = []
     for a, b in zip(points, points[1:]):
@@ -261,6 +282,7 @@ def merge_outline_into_shape_document(
     # Use the same bounded adaptive tolerance as the editor; fail closed if it cannot be met.
     polyline = _flatten_outline(raw_anchors, tolerance_mm=0.02, max_depth=16)
     _check_simple_loop(polyline)
+    _check_nondegenerate_outline(raw_anchors, polyline)
 
     result = copy.deepcopy(template_document)
     board = result.get("board")
