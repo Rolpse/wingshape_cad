@@ -423,7 +423,7 @@ def validate_document(document: dict[str, Any], *, use_json_schema: bool = True)
                         vectors=(a.get("position"),a.get("incoming_handle"),a.get("outgoing_handle"))
                         valid_centerline_vectors=all(
                             isinstance(vector,list) and len(vector)==2
-                            and all(isinstance(value,(int,float)) and math.isfinite(value) for value in vector)
+                            and all(isinstance(value,(int,float)) and not isinstance(value,bool) and math.isfinite(value) for value in vector)
                             for vector in vectors
                         )
                         if not valid_centerline_vectors:
@@ -449,7 +449,7 @@ def validate_document(document: dict[str, Any], *, use_json_schema: bool = True)
                         fields=("position","incoming_handle","outgoing_handle")
                         valid_vectors=all(
                             isinstance(anchor.get(field),list) and len(anchor[field])==2
-                            and all(isinstance(value,(int,float)) and math.isfinite(value) for value in anchor[field])
+                            and all(isinstance(value,(int,float)) and not isinstance(value,bool) and math.isfinite(value) for value in anchor[field])
                             for anchor in (a,b) for field in fields
                         )
                         if not valid_vectors:
