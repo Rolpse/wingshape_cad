@@ -3,7 +3,10 @@ import unittest
 from pathlib import Path
 
 from src.cam.machine_profile import MachineProfileError
-from src.cam.profiled_nc_validation import build_validator_from_profile
+from src.cam.profiled_nc_validation import (
+    build_validator_from_profile,
+    load_validator_from_profile,
+)
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,6 +20,15 @@ class ProfiledNCValidationTests(unittest.TestCase):
     def test_reference_profile_fails_closed_when_values_are_unknown(self):
         with self.assertRaisesRegex(MachineProfileError, "units are not configured"):
             build_validator_from_profile(self.profile)
+
+    def test_file_loader_preserves_unknowns_and_fails_closed(self):
+        with self.assertRaisesRegex(MachineProfileError, "units are not configured"):
+            load_validator_from_profile(PROFILE)
+
+    def test_file_loader_rejects_missing_profile(self):
+        missing = ROOT / "config/machines/does-not-exist.json"
+        with self.assertRaisesRegex(MachineProfileError, "cannot read machine profile"):
+            load_validator_from_profile(missing)
 
     def test_configured_profile_builds_bounded_validator(self):
         profile = json.loads(json.dumps(self.profile))
