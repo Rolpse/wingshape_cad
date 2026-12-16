@@ -14,6 +14,7 @@ _NUMBER = r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)"
 _TOKEN_RE = re.compile(rf"([A-Za-z])({_NUMBER})")
 _ALLOWED_WORDS = {"N", "G", "X", "Y", "Z", "F", "S"}
 _SUPPORTED_MOTION = {"0", "00", "1", "01"}
+_PROFILE_MODAL_CODES = {"20", "21", "90", "91"}
 
 
 @dataclass(frozen=True)
@@ -154,6 +155,13 @@ class EstlcamNCValidator:
                 report.errors.append(f"line {line_no}: exactly one explicit G00 or G01 is required per motion line")
                 continue
             g = g_values[0]
+            if g in _PROFILE_MODAL_CODES:
+                mode = "unit" if g in ("20", "21") else "distance"
+                report.errors.append(
+                    f"line {line_no}: G{g} modal {mode} mode is unsupported; "
+                    "units come from the machine profile and only absolute G00/G01 moves are accepted"
+                )
+                continue
             if g not in _SUPPORTED_MOTION:
                 if g in ("2", "02", "3", "03") and self.allow_arcs:
                     report.errors.append(f"line {line_no}: arcs are not implemented by this validator yet")
