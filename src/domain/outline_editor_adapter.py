@@ -281,8 +281,8 @@ def merge_outline_into_shape_document(
         raise ValueError("outline requires at least three valid anchors")
     # Use the same bounded adaptive tolerance as the editor; fail closed if it cannot be met.
     polyline = _flatten_outline(raw_anchors, tolerance_mm=0.02, max_depth=16)
-    _check_simple_loop(polyline)
     _check_nondegenerate_outline(raw_anchors, polyline)
+    _check_simple_loop(polyline)
 
     result = copy.deepcopy(template_document)
     board = result.get("board")
