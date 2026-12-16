@@ -50,12 +50,15 @@ def generate_section_loft_mesh(
     lateral_samples: int = 48,
     longitudinal_samples_per_interval: int = 1,
     rocker_profile: LongitudinalProfile | None = None,
+    rocker_max_deviation_mm: float | None = None,
 ) -> SectionLoftMesh:
-    """Loft sections to a closed hull.
+    """Loft sections to a closed hull, optionally using adaptive rocker stations.
 
     Each interval is linearly interpolated in X, width, and evaluated deck/
-    bottom sample values. With the default of one longitudinal sample, the
-    station-only ring layout is retained. The first and last rings are fan-capped.
+    bottom sample values. The optional rocker tolerance inserts the profile's
+    analytically checked chord-deviation samples into the same ring schedule
+    used by both deck and bottom. It bounds centreline vertical chord deviation
+    per accepted rocker interval, not the complete 3D surface error.
     """
     if len(sections) < 2:
         raise ValueError("At least two longitudinal sections are required")
@@ -72,6 +75,18 @@ def generate_section_loft_mesh(
         rocker_profile.start_x_mm > xs[0] or rocker_profile.end_x_mm < xs[-1]
     ):
         raise ValueError("Rocker profile must cover the complete section X domain")
+    if rocker_max_deviation_mm is not None:
+        if not math.isfinite(rocker_max_deviation_mm) or rocker_max_deviation_mm <= 0.0:
+            raise ValueError("rocker_max_deviation_mm must be finite and positive")
+        if rocker_profile is None:
+            raise ValueError("Adaptive rocker sampling requires a rocker_profile")
+
+    adaptive_x: set[float] = set()
+    if rocker_profile is not None and rocker_max_deviation_mm is not None:
+        adaptive_x = {
+            x for x, _ in rocker_profile.adaptive_sample(rocker_max_deviation_mm)
+            if xs[0] <= x <= xs[-1]
+        }
 
     u_values = [-1.0 + 2.0*i/lateral_samples for i in range(lateral_samples+1)]
     source_samples = []
@@ -80,13 +95,18 @@ def generate_section_loft_mesh(
         bottom = [section.evaluate(u)[0] for u in u_values]
         source_samples.append((section.x_mm, section.width_mm, deck, bottom))
 
-    # Interpolate surface samples on the same u-grid; no control-point pairing.
+    # Interpolate evaluated surface samples on one shared lateral grid.
     ring_samples = []
     for interval in range(len(source_samples)-1):
         left, right = source_samples[interval], source_samples[interval+1]
-        for step in range(longitudinal_samples_per_interval):
-            t = step/longitudinal_samples_per_interval
-            x = left[0] + (right[0]-left[0])*t
+        span = right[0] - left[0]
+        interval_x = {
+            left[0] + span * step / longitudinal_samples_per_interval
+            for step in range(longitudinal_samples_per_interval)
+        }
+        interval_x.update(x for x in adaptive_x if left[0] <= x < right[0])
+        for x in sorted(interval_x):
+            t = (x - left[0]) / span
             width = left[1] + (right[1]-left[1])*t
             deck = [a+(b-a)*t for a,b in zip(left[2],right[2])]
             bottom = [a+(b-a)*t for a,b in zip(left[3],right[3])]
@@ -94,9 +114,10 @@ def generate_section_loft_mesh(
                 offset = rocker_profile.evaluate(x)
                 deck = [z + offset for z in deck]
                 bottom = [z + offset for z in bottom]
-            if width <= 0 or any(d-b <= 0.1 for d,b in zip(deck,bottom)): 
+            if width <= 0 or any(d-b <= 0.1 for d,b in zip(deck,bottom)):
                 raise ValueError(f"Interpolated section at x={x:g} mm has invalid width/thickness")
             ring_samples.append((x,width,deck,bottom))
+
     last_sample = source_samples[-1]
     if rocker_profile is not None:
         offset = rocker_profile.evaluate(last_sample[0])
