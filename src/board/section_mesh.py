@@ -145,7 +145,16 @@ def generate_section_loft_mesh(
         }
         interval_x.update(x for x in adaptive_x if left.x_mm <= x < right.x_mm)
         for x in sorted(interval_x):
-            width, deck, bottom = interpolated_values(left, right, x)
+            if section_max_deviation_mm is not None:
+                width, deck, bottom = interpolated_values(left, right, x)
+            else:
+                # Preserve the original linear interpolation of evaluated
+                # surface samples unless adaptive section control is requested.
+                left_values, right_values = section_values(left), section_values(right)
+                t = (x - left.x_mm) / span
+                width = left_values[0] + (right_values[0] - left_values[0]) * t
+                deck = [a + (b-a)*t for a,b in zip(left_values[1],right_values[1])]
+                bottom = [a + (b-a)*t for a,b in zip(left_values[2],right_values[2])]
             if rocker_profile is not None:
                 offset = rocker_profile.evaluate(x)
                 deck = [z + offset for z in deck]
