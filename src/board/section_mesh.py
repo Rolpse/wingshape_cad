@@ -11,7 +11,7 @@ import math
 from typing import Sequence
 
 from src.board.longitudinal import LongitudinalProfile
-from src.board.sections import BoardCrossSection
+from src.board.sections import BoardCrossSection, interpolate_cross_section
 
 
 @dataclass(frozen=True)
@@ -51,14 +51,17 @@ def generate_section_loft_mesh(
     longitudinal_samples_per_interval: int = 1,
     rocker_profile: LongitudinalProfile | None = None,
     rocker_max_deviation_mm: float | None = None,
+    section_max_deviation_mm: float | None = None,
 ) -> SectionLoftMesh:
     """Loft sections to a closed hull, optionally using adaptive rocker stations.
 
     Each interval is linearly interpolated in X, width, and evaluated deck/
     bottom sample values. The optional rocker tolerance inserts the profile's
     analytically checked chord-deviation samples into the same ring schedule
-    used by both deck and bottom. It bounds centreline vertical chord deviation
-    per accepted rocker interval, not the complete 3D surface error.
+    used by both deck and bottom. ``section_max_deviation_mm`` optionally
+    refines each interval against the interpolated analytic section at its
+    midpoint, measuring vertical deck/bottom chord error over the lateral grid.
+    This sampled criterion is not a certified continuous-surface bound.
     """
     if len(sections) < 2:
         raise ValueError("At least two longitudinal sections are required")
@@ -81,35 +84,68 @@ def generate_section_loft_mesh(
         if rocker_profile is None:
             raise ValueError("Adaptive rocker sampling requires a rocker_profile")
 
-    adaptive_x: set[float] = set()
-    if rocker_profile is not None and rocker_max_deviation_mm is not None:
-        adaptive_x = {
-            x for x, _ in rocker_profile.adaptive_sample(rocker_max_deviation_mm)
-            if xs[0] <= x <= xs[-1]
-        }
+    if section_max_deviation_mm is not None and (
+        not math.isfinite(section_max_deviation_mm) or section_max_deviation_mm <= 0.0
+    ):
+        raise ValueError("section_max_deviation_mm must be finite and positive")
 
     u_values = [-1.0 + 2.0*i/lateral_samples for i in range(lateral_samples+1)]
-    source_samples = []
-    for section in sections:
-        deck = [section.evaluate(u)[1] for u in u_values]
-        bottom = [section.evaluate(u)[0] for u in u_values]
-        source_samples.append((section.x_mm, section.width_mm, deck, bottom))
 
-    # Interpolate evaluated surface samples on one shared lateral grid.
+    def section_values(section: BoardCrossSection):
+        pairs = [section.evaluate(u) for u in u_values]
+        return (section.width_mm, [pair[1] for pair in pairs],
+                [pair[0] for pair in pairs])
+
+    def interpolated_values(left: BoardCrossSection, right: BoardCrossSection, x: float):
+        return section_values(interpolate_cross_section(left, right, x))
+
+    adaptive_x: set[float] = set()
+    if rocker_profile is not None and rocker_max_deviation_mm is not None:
+        adaptive_x.update(
+            x for x, _ in rocker_profile.adaptive_sample(rocker_max_deviation_mm)
+            if xs[0] <= x <= xs[-1]
+        )
+
+    # Refine the analytic section-parameter interpolation where its evaluated
+    # deck/bottom differs from the straight 3D chord between interval endpoints.
+    if section_max_deviation_mm is not None:
+        for left, right in zip(sections, sections[1:]):
+            def refine(x0: float, x1: float, depth: int) -> None:
+                xm = x0 + 0.5 * (x1 - x0)
+                v0 = interpolated_values(left, right, x0)
+                v1 = interpolated_values(left, right, x1)
+                vm = interpolated_values(left, right, xm)
+                maximum = 0.0
+                for index in range(len(u_values)):
+                    for actual, a, b in (
+                        (vm[1][index], v0[1][index], v1[1][index]),
+                        (vm[2][index], v0[2][index], v1[2][index]),
+                    ):
+                        maximum = max(maximum, abs(actual - 0.5 * (a + b)))
+                if maximum <= section_max_deviation_mm:
+                    return
+                if depth >= 16:
+                    raise ValueError(
+                        "Adaptive section sampling reached max_depth before meeting deviation tolerance"
+                    )
+                adaptive_x.add(xm)
+                refine(x0, xm, depth + 1)
+                refine(xm, x1, depth + 1)
+
+            refine(left.x_mm, right.x_mm, 0)
+
+    # Every inserted ring is evaluated from the same analytic section
+    # interpolation used by the adaptive error estimator.
     ring_samples = []
-    for interval in range(len(source_samples)-1):
-        left, right = source_samples[interval], source_samples[interval+1]
-        span = right[0] - left[0]
+    for interval, (left, right) in enumerate(zip(sections, sections[1:])):
+        span = right.x_mm - left.x_mm
         interval_x = {
-            left[0] + span * step / longitudinal_samples_per_interval
+            left.x_mm + span * step / longitudinal_samples_per_interval
             for step in range(longitudinal_samples_per_interval)
         }
-        interval_x.update(x for x in adaptive_x if left[0] <= x < right[0])
+        interval_x.update(x for x in adaptive_x if left.x_mm <= x < right.x_mm)
         for x in sorted(interval_x):
-            t = (x - left[0]) / span
-            width = left[1] + (right[1]-left[1])*t
-            deck = [a+(b-a)*t for a,b in zip(left[2],right[2])]
-            bottom = [a+(b-a)*t for a,b in zip(left[3],right[3])]
+            width, deck, bottom = interpolated_values(left, right, x)
             if rocker_profile is not None:
                 offset = rocker_profile.evaluate(x)
                 deck = [z + offset for z in deck]
@@ -118,15 +154,13 @@ def generate_section_loft_mesh(
                 raise ValueError(f"Interpolated section at x={x:g} mm has invalid width/thickness")
             ring_samples.append((x,width,deck,bottom))
 
-    last_sample = source_samples[-1]
+    last = sections[-1]
+    width, deck, bottom = section_values(last)
     if rocker_profile is not None:
-        offset = rocker_profile.evaluate(last_sample[0])
-        last_sample = (
-            last_sample[0], last_sample[1],
-            [z + offset for z in last_sample[2]],
-            [z + offset for z in last_sample[3]],
-        )
-    ring_samples.append(last_sample)
+        offset = rocker_profile.evaluate(last.x_mm)
+        deck = [z + offset for z in deck]
+        bottom = [z + offset for z in bottom]
+    ring_samples.append((last.x_mm,width,deck,bottom))
     if any(b[0] <= a[0] for a,b in zip(ring_samples,ring_samples[1:])):
         raise ValueError("Interpolated loft rings must be strictly increasing in x")
 
