@@ -177,8 +177,8 @@ def _check_simple_loop(points: list[tuple[float, float]]) -> None:
                 raise ValueError(f"outline self-intersection near sampled edges {i} and {j}")
 
 
-def _check_nondegenerate_outline(anchors: list[dict[str, Any]], points: list[tuple[float, float]]) -> None:
-    """Reject collapsed adjacent anchors and zero-area loops before station sampling."""
+def _check_adjacent_anchors(anchors: list[dict[str, Any]]) -> None:
+    """Reject collapsed anchor spans before polyline intersection diagnostics."""
     positions = [
         _finite_pair(anchor.get("position"), f"anchor {anchor.get('id', index)} position")
         for index, anchor in enumerate(anchors)
@@ -188,6 +188,9 @@ def _check_nondegenerate_outline(anchors: list[dict[str, Any]], points: list[tup
         if math.dist(current, following) <= 1e-9:
             raise ValueError(f"outline has adjacent coincident anchors at index {index}")
 
+
+def _check_nondegenerate_outline(points: list[tuple[float, float]]) -> None:
+    """Reject zero-area loops after specific collapsed-span and crossing checks."""
     # The flattened closed loop includes its first point again at the end.
     twice_area = sum(
         a[0] * b[1] - b[0] * a[1]
@@ -281,10 +284,11 @@ def merge_outline_into_shape_document(
         raise ValueError("outline requires at least three valid anchors")
     # Use the same bounded adaptive tolerance as the editor; fail closed if it cannot be met.
     polyline = _flatten_outline(raw_anchors, tolerance_mm=0.02, max_depth=16)
-    # Detect crossings before the signed-area guard: a bow-tie can have
-    # exactly zero net area, but the actionable diagnosis is self-intersection.
+    # Preserve actionable validation order: collapsed anchors first, then
+    # crossings (including zero-net-area bow-ties), then residual zero area.
+    _check_adjacent_anchors(raw_anchors)
     _check_simple_loop(polyline)
-    _check_nondegenerate_outline(raw_anchors, polyline)
+    _check_nondegenerate_outline(polyline)
 
     result = copy.deepcopy(template_document)
     board = result.get("board")
