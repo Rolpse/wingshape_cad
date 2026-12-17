@@ -33,6 +33,11 @@ N20 G01 X10 Y5 Z0 F1200"""
             with self.subTest(token=token[:20]):
                 self.assertFalse(self.validator.validate(f"G01 X{token}").ok)
 
+    def test_rejects_feed_word_on_rapid_move(self):
+        report = self.validator.validate("G00 X10 Y0 Z5 F500")
+        self.assertFalse(report.ok)
+        self.assertTrue(any("not accepted on rapid G00" in e for e in report.errors))
+
     def test_rejects_feed_above_configured_limit(self):
         report = self.validator.validate("G01 X1 Y1 Z0 F1500.01")
         self.assertFalse(report.ok)
