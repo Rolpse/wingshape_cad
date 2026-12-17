@@ -168,6 +168,11 @@ class EstlcamNCValidator:
                 else:
                     report.errors.append(f"line {line_no}: unsupported or disabled G-code G{g}")
                 continue
+            if g in ("0", "00") and "F" in words:
+                report.errors.append(
+                    f"line {line_no}: feed word F is not accepted on rapid G00 moves"
+                )
+                continue
             axes = [axis for axis in ("X", "Y", "Z") if axis in words]
             if not axes:
                 report.errors.append(f"line {line_no}: motion requires at least one XYZ coordinate")
