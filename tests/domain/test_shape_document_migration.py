@@ -72,3 +72,17 @@ class ShapeDocumentMigrationPersistenceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MigrationToleranceValidationTests(unittest.TestCase):
+    def test_migration_rejects_boolean_tolerance(self):
+        from src.domain.shape_document import migrate_document_0_1_to_0_2
+        document = fixture("surfboard-0.1.json")
+        with self.assertRaisesRegex(ValueError, "finite non-negative number"):
+            migrate_document_0_1_to_0_2(document, residual_tolerance_mm=True)
+
+    def test_migration_rejects_non_numeric_tolerance(self):
+        from src.domain.shape_document import migrate_document_0_1_to_0_2
+        document = fixture("surfboard-0.1.json")
+        with self.assertRaisesRegex(ValueError, "finite non-negative number"):
+            migrate_document_0_1_to_0_2(document, residual_tolerance_mm="0.01")
