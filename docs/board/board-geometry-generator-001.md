@@ -46,3 +46,10 @@ control transverse-profile or rail interpolation error.
 The setting is optional; when omitted, the previous fixed sampling schedule is
 preserved. Adaptive rocker sampling requires a finite positive tolerance and a
 profile covering the complete board X domain.
+
+
+The section refinement estimator probes each candidate interval at 25%, 50%
+and 75% of its length. This avoids the specific blind spot of a midpoint-only
+probe for odd-symmetric interpolation error. Accepted intervals satisfy the
+configured tolerance at those three lateral-grid probe locations; this remains
+a sampled criterion, not a continuous or Hausdorff error certificate.
