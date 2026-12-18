@@ -564,8 +564,11 @@ def migrate_document_0_1_to_0_2(document: dict[str, Any], *, residual_tolerance_
     """
     if not isinstance(document, dict) or document.get("schema_version") != "0.1.0":
         raise ShapeDocumentError(["migration requires a schema_version 0.1.0 document"])
-    if not math.isfinite(residual_tolerance_mm) or residual_tolerance_mm < 0:
-        raise ValueError("residual_tolerance_mm must be finite and non-negative")
+    if (isinstance(residual_tolerance_mm, bool)
+            or not isinstance(residual_tolerance_mm, (int, float))
+            or not math.isfinite(residual_tolerance_mm)
+            or residual_tolerance_mm < 0):
+        raise ValueError("residual_tolerance_mm must be a finite non-negative number")
     result=copy.deepcopy(document)
     result["schema_version"]="0.2.0"
     result["mirror_constraints"]=[]
