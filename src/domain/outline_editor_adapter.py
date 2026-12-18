@@ -189,6 +189,21 @@ def _check_adjacent_anchors(anchors: list[dict[str, Any]]) -> None:
             raise ValueError(f"outline has adjacent coincident anchors at index {index}")
 
 
+def _check_collinear_outline(points: list[tuple[float, float]]) -> None:
+    """Classify a collapsed straight-line loop before edge-overlap diagnostics.
+
+    A bow-tie can have zero signed area but is not collinear; it must still be
+    reported by the self-intersection screen.
+    """
+    distinct = next((point for point in points[1:] if point != points[0]), None)
+    if distinct is None:
+        raise ValueError("outline has zero or numerically negligible planform area")
+    scale = max(1.0, *(abs(value) for point in points for value in point))
+    tolerance = 1e-12 * scale * scale
+    if all(abs(_orient(points[0], distinct, point)) <= tolerance for point in points):
+        raise ValueError("outline has zero or numerically negligible planform area")
+
+
 def _check_nondegenerate_outline(points: list[tuple[float, float]]) -> None:
     """Reject zero-area loops after specific collapsed-span and crossing checks."""
     # The flattened closed loop includes its first point again at the end.
@@ -287,6 +302,7 @@ def merge_outline_into_shape_document(
     # Preserve actionable validation order: collapsed anchors first, then
     # crossings (including zero-net-area bow-ties), then residual zero area.
     _check_adjacent_anchors(raw_anchors)
+    _check_collinear_outline(polyline)
     _check_simple_loop(polyline)
     _check_nondegenerate_outline(polyline)
 
