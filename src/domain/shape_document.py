@@ -144,6 +144,7 @@ def _profile_eval(profile: dict[str, Any], u: float) -> float:
 def validate_document(document: dict[str, Any], *, use_json_schema: bool = True) -> list[str]:
     """Return validation errors; structural JSON Schema is applied when available."""
     errors: list[str] = []
+    mirror_semantic_ids: set[str] = set()
     if not isinstance(document, dict):
         return ["root must be an object"]
     _finite_tree(document, "$", errors)
@@ -398,6 +399,8 @@ def validate_document(document: dict[str, Any], *, use_json_schema: bool = True)
                 if not cid: errors.append("mirror constraint missing stable id")
                 elif cid in constraint_ids or cid in entities: errors.append(f"duplicate semantic id {cid!r}")
                 constraint_ids.add(cid)
+                if cid:
+                    mirror_semantic_ids.add(cid)
                 curve_id=constraint.get("curve_id")
                 curve=curve_by_id.get(curve_id)
                 if not curve or curve.get("dimension")!=2 or curve.get("role")!="outline_xy":
@@ -437,6 +440,8 @@ def validate_document(document: dict[str, Any], *, use_json_schema: bool = True)
                     if not pid: errors.append(f"mirror constraint {cid}: pair missing stable id")
                     elif pid in entities or pid in constraint_ids: errors.append(f"duplicate semantic id {pid!r}")
                     constraint_ids.add(pid)
+                    if pid:
+                        mirror_semantic_ids.add(pid)
                     left,right=pair.get("left_anchor_id"),pair.get("right_anchor_id")
                     if left==right: errors.append(f"mirror pair {pid}: partner IDs must differ")
                     for aid in (left,right):
@@ -516,6 +521,12 @@ def validate_document(document: dict[str, Any], *, use_json_schema: bool = True)
                 errors.append(f"variant {variant.get('id')}: field_path empty or attempts immutable identity field")
             if change.get("operation")=="set" and "value" not in change: errors.append(f"variant {variant.get('id')}: set operation requires value")
             if change.get("operation")=="remove" and "value" in change: errors.append(f"variant {variant.get('id')}: remove operation must not include value")
+
+    # Mirror IDs share the document-wide semantic namespace. Some entity
+    # collections (feature nodes, patches and variants) are registered after
+    # mirror validation, so check the completed registry here as well.
+    for mirror_id in sorted(mirror_semantic_ids.intersection(entities)):
+        errors.append(f"duplicate semantic id {mirror_id!r}")
 
     tol=document.get("tolerance_profile",{})
     if isinstance(tol,dict):
