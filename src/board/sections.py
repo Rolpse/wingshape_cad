@@ -130,3 +130,70 @@ class BoardCrossSection:
                 left, right = self.evaluate(-u), self.evaluate(u)
                 if any(abs(a - b) > 1e-8 for a, b in zip(left, right)):
                     raise ValueError(f"{self.section_id}: asymmetric profile in symmetric mode")
+
+
+
+def interpolate_cross_section(
+    left: BoardCrossSection,
+    right: BoardCrossSection,
+    x_mm: float,
+) -> BoardCrossSection:
+    """Linearly interpolate compatible sections at a longitudinal X coordinate.
+
+    X must lie inside the ordered endpoint interval. Profile topology and
+    symmetry mode are structural: they must match rather than being blended.
+    Numeric profile parameters are interpolated in their native units
+    (millimetres for depths, dimensionless for normalized coordinates).
+    The returned section is validated by BoardCrossSection.__post_init__.
+    """
+    if not math.isfinite(x_mm):
+        raise ValueError("x_mm must be finite")
+    if right.x_mm <= left.x_mm:
+        raise ValueError("Sections must be ordered with increasing x_mm")
+    if x_mm < left.x_mm or x_mm > right.x_mm:
+        raise ValueError("x_mm lies outside the section interpolation interval")
+    if left.symmetry != right.symmetry:
+        raise ValueError("Cannot interpolate sections with different symmetry modes")
+
+    def blend(a: float, b: float) -> float:
+        t = (x_mm - left.x_mm) / (right.x_mm - left.x_mm)
+        return a + (b - a) * t
+
+    def blend_profile(
+        a: TransverseProfile, b: TransverseProfile
+    ) -> TransverseProfile:
+        if a.kind != b.kind:
+            raise ValueError("Cannot interpolate different transverse profile kinds")
+        optional_names = ("left_depth_mm", "right_depth_mm")
+        if any((getattr(a, name) is None) != (getattr(b, name) is None)
+               for name in optional_names):
+            raise ValueError("Transverse profile parameterization must match")
+        return TransverseProfile(
+            kind=a.kind,
+            depth_mm=blend(a.depth_mm, b.depth_mm),
+            half_width_u=blend(a.half_width_u, b.half_width_u),
+            center_u=blend(a.center_u, b.center_u),
+            left_depth_mm=(
+                None if a.left_depth_mm is None
+                else blend(a.left_depth_mm, b.left_depth_mm)
+            ),
+            right_depth_mm=(
+                None if a.right_depth_mm is None
+                else blend(a.right_depth_mm, b.right_depth_mm)
+            ),
+            standing_half_width_u=blend(
+                a.standing_half_width_u, b.standing_half_width_u
+            ),
+            blend_width_u=blend(a.blend_width_u, b.blend_width_u),
+        )
+
+    return BoardCrossSection(
+        section_id=f"{left.section_id}:{right.section_id}@{x_mm:g}",
+        x_mm=x_mm,
+        width_mm=blend(left.width_mm, right.width_mm),
+        thickness_mm=blend(left.thickness_mm, right.thickness_mm),
+        bottom_z_mm=blend(left.bottom_z_mm, right.bottom_z_mm),
+        symmetry=left.symmetry,
+        bottom=blend_profile(left.bottom, right.bottom),
+        deck=blend_profile(left.deck, right.deck),
+    )

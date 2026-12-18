@@ -1,0 +1,140 @@
+import math
+import unittest
+
+from src.board.longitudinal import LongitudinalProfile, LongitudinalProfilePoint
+
+
+class LongitudinalProfileTests(unittest.TestCase):
+    def profile(self):
+        return LongitudinalProfile((
+            LongitudinalProfilePoint(-800.0, 18.0, -0.02),
+            LongitudinalProfilePoint(0.0, 0.0, 0.0),
+            LongitudinalProfilePoint(800.0, 12.0, 0.015),
+        ))
+
+    def test_interpolates_exact_knot_values_and_tangents(self):
+        profile = self.profile()
+        for point in profile.points:
+            self.assertAlmostEqual(profile.evaluate(point.x_mm), point.z_mm, places=10)
+            self.assertAlmostEqual(profile.derivative(point.x_mm), point.dz_dx, places=10)
+
+    def test_profile_is_c1_at_internal_knot(self):
+        profile = self.profile()
+        x = 0.0
+        epsilon = 1e-4
+        left_slope = (profile.evaluate(x) - profile.evaluate(x - epsilon)) / epsilon
+        right_slope = (profile.evaluate(x + epsilon) - profile.evaluate(x)) / epsilon
+        self.assertAlmostEqual(left_slope, right_slope, delta=1e-5)
+
+    def test_samples_include_endpoints_and_are_finite(self):
+        samples = self.profile().sample(101)
+        self.assertEqual(samples[0][0], -800.0)
+        self.assertEqual(samples[-1][0], 800.0)
+        self.assertTrue(all(math.isfinite(x) and math.isfinite(z) for x, z in samples))
+
+    def test_nonuniform_segments_preserve_knot_data(self):
+        profile = LongitudinalProfile((
+            LongitudinalProfilePoint(-700.0, 10.0, 0.0),
+            LongitudinalProfilePoint(-100.0, 4.0, 0.01),
+            LongitudinalProfilePoint(800.0, 20.0, 0.0),
+        ))
+        self.assertAlmostEqual(profile.evaluate(-100.0), 4.0)
+        self.assertAlmostEqual(profile.derivative(-100.0), 0.01)
+
+    def test_rejects_duplicate_or_reversed_x(self):
+        with self.assertRaisesRegex(ValueError, "strictly increasing"):
+            LongitudinalProfile((
+                LongitudinalProfilePoint(0, 0, 0),
+                LongitudinalProfilePoint(0, 1, 0),
+            ))
+
+    def test_rejects_nonfinite_values_and_out_of_domain_queries(self):
+        with self.assertRaises(ValueError):
+            LongitudinalProfilePoint(0, float("nan"), 0)
+        profile = self.profile()
+        with self.assertRaisesRegex(ValueError, "outside"):
+            profile.evaluate(801)
+        with self.assertRaises(ValueError):
+            profile.derivative(float("inf"))
+
+    def test_second_derivative_and_curvature_match_known_parabola(self):
+        # z=x² over a symmetric interval is represented exactly by Hermite
+        # data when endpoint slopes are supplied as dz/dx=2x.
+        profile = LongitudinalProfile((
+            LongitudinalProfilePoint(-10.0, 100.0, -20.0),
+            LongitudinalProfilePoint(10.0, 100.0, 20.0),
+        ))
+        self.assertAlmostEqual(profile.second_derivative(0.0), 2.0, places=12)
+        self.assertAlmostEqual(profile.curvature(0.0), 2.0, places=12)
+        self.assertAlmostEqual(profile.second_derivative(5.0), 2.0, places=12)
+
+    def test_adaptive_sampling_refines_curved_regions_and_keeps_knots(self):
+        profile = LongitudinalProfile((
+            LongitudinalProfilePoint(-800.0, 0.0, 0.0),
+            LongitudinalProfilePoint(0.0, 80.0, 0.0),
+            LongitudinalProfilePoint(800.0, 0.0, 0.0),
+        ))
+        samples = profile.adaptive_sample(0.25)
+        self.assertEqual(samples[0], (-800.0, 0.0))
+        self.assertEqual(samples[-1], (800.0, 0.0))
+        self.assertIn((0.0, 80.0), samples)
+        self.assertGreater(len(samples), 3)
+        for left, right in zip(profile.points, profile.points[1:]):
+            self.assertIn((left.x_mm, left.z_mm), samples)
+            self.assertIn((right.x_mm, right.z_mm), samples)
+
+    def test_adaptive_sampling_bounds_actual_cubic_chord_deviation(self):
+        profile = LongitudinalProfile((
+            LongitudinalProfilePoint(0.0, 0.0, 0.08),
+            LongitudinalProfilePoint(100.0, 5.0, -0.03),
+        ))
+        tolerance = 0.05
+        samples = profile.adaptive_sample(tolerance)
+        self.assertGreater(len(samples), 2)
+
+        # Dense independent verification of every emitted chord. This is a
+        # regression check; the implementation itself checks analytic extrema.
+        observed_max = 0.0
+        for (x0, z0), (x1, z1) in zip(samples, samples[1:]):
+            for index in range(1, 1000):
+                t = index / 1000.0
+                x = x0 + t * (x1 - x0)
+                chord_z = z0 + t * (z1 - z0)
+                observed_max = max(observed_max, abs(profile.evaluate(x) - chord_z))
+        self.assertLessEqual(observed_max, tolerance + 1e-10)
+
+    def test_adaptive_sampling_is_scale_invariant_for_tiny_profiles(self):
+        points = (
+            LongitudinalProfilePoint(0.0, 0.0, 0.08),
+            LongitudinalProfilePoint(100.0, 5.0, -0.03),
+        )
+        unit_profile = LongitudinalProfile(points)
+        scale = 1e-16
+        tiny_profile = LongitudinalProfile(tuple(
+            LongitudinalProfilePoint(p.x_mm, p.z_mm * scale, p.dz_dx * scale)
+            for p in points
+        ))
+        unit_samples = unit_profile.adaptive_sample(0.05)
+        tiny_samples = tiny_profile.adaptive_sample(0.05 * scale)
+        self.assertEqual(
+            tuple(x for x, _ in unit_samples),
+            tuple(x for x, _ in tiny_samples),
+        )
+        for (_, unit_z), (_, tiny_z) in zip(unit_samples, tiny_samples):
+            self.assertAlmostEqual(tiny_z / scale, unit_z, places=12)
+
+    def test_adaptive_sampling_rejects_invalid_tolerance_and_depth(self):
+        profile = self.profile()
+        for tolerance in (0.0, -1.0, float("nan"), float("inf")):
+            with self.assertRaises(ValueError):
+                profile.adaptive_sample(tolerance)
+        with self.assertRaisesRegex(ValueError, "max_depth"):
+            profile.adaptive_sample(0.001, max_depth=0)
+
+    def test_rejects_invalid_sample_count(self):
+        with self.assertRaisesRegex(ValueError, "At least two"):
+            self.profile().sample(1)
+
+
+if __name__ == "__main__":
+    unittest.main()

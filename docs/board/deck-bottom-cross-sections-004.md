@@ -190,3 +190,20 @@ The section kernel is accepted only when all tests below pass:
 - Keep planform width and longitudinal bottom reference owned by the board geometry model.
 - Mesh generation must consume evaluated deck/bottom section curves and retain the existing watertightness, positive-volume and export checks.
 - This is a design contract. Implementation, GUI editing, STEP/B-rep support and manufacturing qualification remain separate work items.
+
+
+## Adaptive longitudinal section refinement
+
+`generate_section_loft_mesh` accepts the optional `section_max_deviation_mm`
+argument. When supplied, it refines longitudinal intervals by comparing the
+analytic section obtained from `interpolate_cross_section` at each interval
+midpoint with the linear 3D chord between the interval endpoint samples. The
+maximum vertical deck/bottom difference is evaluated on the generator's shared
+normalized lateral sample grid. Both deck and bottom use the same inserted X
+stations.
+
+This is a deterministic midpoint refinement criterion, not a certified
+continuous-surface error bound. It controls only the sampled vertical section
+deviation; it does not certify between-lateral-sample curvature, rail shape,
+normal deviation, or a global Hausdorff distance. Without the option, the
+existing linear interpolation of evaluated surface samples is preserved.

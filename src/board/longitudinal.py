@@ -1,0 +1,190 @@
+"""Longitudinal centreline profile primitives for board rocker/stringer geometry.
+
+Coordinates are millimetres: x is the longitudinal board coordinate and z is
+the vertical centreline offset. Tangent values are dimensionless dz/dx.
+This module is independent of the legacy station loft until a later integration
+step explicitly consumes the evaluated profile.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import math
+
+
+@dataclass(frozen=True)
+class LongitudinalProfilePoint:
+    """A rocker control point (x_mm, z_mm) with prescribed dz/dx tangent."""
+
+    x_mm: float
+    z_mm: float
+    dz_dx: float
+
+    def __post_init__(self) -> None:
+        if not all(math.isfinite(value) for value in (self.x_mm, self.z_mm, self.dz_dx)):
+            raise ValueError("Longitudinal profile values must be finite")
+
+
+@dataclass(frozen=True)
+class LongitudinalProfile:
+    """Piecewise cubic-Hermite longitudinal profile in millimetres.
+
+    Each knot stores an explicit tangent dz/dx. This avoids silently choosing
+    boundary conditions and makes nose/tail rocker slopes editable parameters.
+    Adjacent knots share their value and tangent, giving C1 continuity.
+    """
+
+    points: tuple[LongitudinalProfilePoint, ...]
+
+    def __post_init__(self) -> None:
+        if len(self.points) < 2:
+            raise ValueError("A longitudinal profile requires at least two points")
+        for left, right in zip(self.points, self.points[1:]):
+            if right.x_mm <= left.x_mm:
+                raise ValueError("Longitudinal profile x coordinates must be strictly increasing")
+
+    @property
+    def start_x_mm(self) -> float:
+        return self.points[0].x_mm
+
+    @property
+    def end_x_mm(self) -> float:
+        return self.points[-1].x_mm
+
+    def _segment(self, x_mm: float) -> tuple[LongitudinalProfilePoint, LongitudinalProfilePoint, float, float]:
+        if not math.isfinite(x_mm):
+            raise ValueError("x_mm must be finite")
+        if x_mm < self.start_x_mm or x_mm > self.end_x_mm:
+            raise ValueError("x_mm lies outside the longitudinal profile domain")
+        for left, right in zip(self.points, self.points[1:]):
+            if x_mm <= right.x_mm:
+                span = right.x_mm - left.x_mm
+                return left, right, (x_mm - left.x_mm) / span, span
+        left, right = self.points[-2], self.points[-1]
+        span = right.x_mm - left.x_mm
+        return left, right, 1.0, span
+
+    def evaluate(self, x_mm: float) -> float:
+        """Evaluate rocker/stringer z in mm at longitudinal coordinate x_mm."""
+        p0, p1, t, h = self._segment(x_mm)
+        t2, t3 = t * t, t * t * t
+        h00 = 2.0 * t3 - 3.0 * t2 + 1.0
+        h10 = t3 - 2.0 * t2 + t
+        h01 = -2.0 * t3 + 3.0 * t2
+        h11 = t3 - t2
+        return (h00 * p0.z_mm + h10 * h * p0.dz_dx
+                + h01 * p1.z_mm + h11 * h * p1.dz_dx)
+
+    def derivative(self, x_mm: float) -> float:
+        """Return the dimensionless local slope dz/dx."""
+        p0, p1, t, h = self._segment(x_mm)
+        t2 = t * t
+        dh00 = 6.0 * t2 - 6.0 * t
+        dh10 = 3.0 * t2 - 4.0 * t + 1.0
+        dh01 = -6.0 * t2 + 6.0 * t
+        dh11 = 3.0 * t2 - 2.0 * t
+        return (dh00 * p0.z_mm / h + dh10 * p0.dz_dx
+                + dh01 * p1.z_mm / h + dh11 * p1.dz_dx)
+
+    def second_derivative(self, x_mm: float) -> float:
+        """Return d²z/dx² in 1/mm for the active cubic-Hermite segment."""
+        p0, p1, t, h = self._segment(x_mm)
+        d2h00 = 12.0 * t - 6.0
+        d2h10 = 6.0 * t - 4.0
+        d2h01 = -12.0 * t + 6.0
+        d2h11 = 6.0 * t - 2.0
+        return (
+            d2h00 * p0.z_mm / (h * h)
+            + d2h10 * p0.dz_dx / h
+            + d2h01 * p1.z_mm / (h * h)
+            + d2h11 * p1.dz_dx / h
+        )
+
+    def curvature(self, x_mm: float) -> float:
+        """Return signed-independent planar curvature magnitude in 1/mm."""
+        slope = self.derivative(x_mm)
+        return abs(self.second_derivative(x_mm)) / (1.0 + slope * slope) ** 1.5
+
+    def adaptive_sample(
+        self, max_deviation_mm: float, max_depth: int = 20
+    ) -> tuple[tuple[float, float], ...]:
+        """Adaptively sample with an exact per-segment cubic chord-deviation test.
+
+        For each candidate interval, the difference between the Hermite cubic
+        and its endpoint chord is a cubic polynomial in normalized t. Its
+        extrema occur at endpoints or roots of a quadratic derivative. Testing
+        those extrema gives the true maximum vertical deviation for that
+        interval (up to floating-point rounding), rather than probing a few
+        fixed fractions.
+        """
+        if not math.isfinite(max_deviation_mm) or max_deviation_mm <= 0.0:
+            raise ValueError("max_deviation_mm must be finite and positive")
+        if isinstance(max_depth, bool) or not isinstance(max_depth, int) or max_depth < 1:
+            raise ValueError("max_depth must be a positive integer")
+
+        result: list[tuple[float, float]] = []
+
+        def maximum_chord_deviation(x0: float, x1: float) -> float:
+            # The interval is contained in one original Hermite segment.
+            # Reparameterize its endpoint values/slopes to a local Hermite cubic.
+            z0, z1 = self.evaluate(x0), self.evaluate(x1)
+            m0, m1 = self.derivative(x0), self.derivative(x1)
+            a = 2.0 * z0 - 2.0 * z1 + (x1 - x0) * (m0 + m1)
+            b = -3.0 * z0 + 3.0 * z1 - (x1 - x0) * (2.0 * m0 + m1)
+            c = (x1 - x0) * m0 - (z1 - z0)
+
+            candidates = [0.0, 1.0]
+            qa, qb, qc = 3.0 * a, 2.0 * b, c
+            coefficient_scale = max(abs(qa), abs(qb), abs(qc))
+            linear_threshold = 16.0 * math.ulp(1.0) * coefficient_scale
+            if abs(qa) <= linear_threshold:
+                if abs(qb) > linear_threshold:
+                    root = -qc / qb
+                    if 0.0 < root < 1.0:
+                        candidates.append(root)
+            else:
+                product = 4.0 * qa * qc
+                discriminant = qb * qb - product
+                discriminant_roundoff = (
+                    32.0 * math.ulp(1.0) * (qb * qb + abs(product))
+                )
+                if discriminant >= -discriminant_roundoff:
+                    root_disc = math.sqrt(max(0.0, discriminant))
+                    # The q-form avoids cancellation when |qb| is close to
+                    # sqrt(discriminant); the second root follows from Vieta.
+                    q_value = -0.5 * (qb + math.copysign(root_disc, qb))
+                    if q_value == 0.0:
+                        roots = (-qb / (2.0 * qa),)
+                    else:
+                        roots = (q_value / qa, qc / q_value)
+                    for root in roots:
+                        if 0.0 < root < 1.0:
+                            candidates.append(root)
+            return max(abs(((a * t + b) * t + c) * t) for t in candidates)
+
+        def refine(x0: float, z0: float, x1: float, z1: float, depth: int) -> None:
+            if maximum_chord_deviation(x0, x1) <= max_deviation_mm:
+                result.append((x1, z1))
+                return
+            if depth >= max_depth:
+                raise ValueError(
+                    "Adaptive sampling reached max_depth before meeting deviation tolerance"
+                )
+            xm = x0 + 0.5 * (x1 - x0)
+            zm = self.evaluate(xm)
+            refine(x0, z0, xm, zm, depth + 1)
+            refine(xm, zm, x1, z1, depth + 1)
+
+        result.append((self.start_x_mm, self.evaluate(self.start_x_mm)))
+        for left, right in zip(self.points, self.points[1:]):
+            refine(left.x_mm, left.z_mm, right.x_mm, right.z_mm, 0)
+        return tuple(result)
+
+    def sample(self, count: int) -> tuple[tuple[float, float], ...]:
+        """Return evenly spaced (x_mm, z_mm) samples including both endpoints."""
+        if count < 2:
+            raise ValueError("At least two samples are required")
+        span = self.end_x_mm - self.start_x_mm
+        return tuple(
+            (x := self.start_x_mm + span * index / (count - 1), self.evaluate(x))
+            for index in range(count)
+        )

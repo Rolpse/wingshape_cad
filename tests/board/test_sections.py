@@ -66,3 +66,79 @@ class TransverseProfileTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CrossSectionInterpolationTests(unittest.TestCase):
+    def sections(self):
+        left = BoardCrossSection(
+            "left", -400.0, 300.0, 45.0, bottom_z_mm=2.0,
+            bottom=TransverseProfile(
+                kind="single_concave", depth_mm=2.0, half_width_u=0.5
+            ),
+            deck=TransverseProfile(kind="dome", depth_mm=1.0),
+        )
+        right = BoardCrossSection(
+            "right", 400.0, 500.0, 55.0, bottom_z_mm=6.0,
+            bottom=TransverseProfile(
+                kind="single_concave", depth_mm=4.0, half_width_u=0.8
+            ),
+            deck=TransverseProfile(kind="dome", depth_mm=3.0),
+        )
+        return left, right
+
+    def test_midpoint_interpolates_station_and_profile_parameters(self):
+        from src.board.sections import interpolate_cross_section
+        left, right = self.sections()
+        section = interpolate_cross_section(left, right, 0.0)
+        self.assertAlmostEqual(section.width_mm, 400.0)
+        self.assertAlmostEqual(section.thickness_mm, 50.0)
+        self.assertAlmostEqual(section.bottom_z_mm, 4.0)
+        self.assertAlmostEqual(section.bottom.depth_mm, 3.0)
+        self.assertAlmostEqual(section.bottom.half_width_u, 0.65)
+        self.assertAlmostEqual(section.deck.depth_mm, 2.0)
+        self.assertGreater(section.evaluate(0.0)[1], section.evaluate(0.0)[0])
+
+    def test_endpoints_reproduce_endpoint_geometry(self):
+        from src.board.sections import interpolate_cross_section
+        left, right = self.sections()
+        for x, expected in ((left.x_mm, left), (right.x_mm, right)):
+            actual = interpolate_cross_section(left, right, x)
+            for u in (-1.0, -0.5, 0.0, 0.5, 1.0):
+                for actual_z, expected_z in zip(actual.evaluate(u), expected.evaluate(u)):
+                    self.assertAlmostEqual(actual_z, expected_z)
+
+    def test_rejects_extrapolation_and_nonfinite_x(self):
+        from src.board.sections import interpolate_cross_section
+        left, right = self.sections()
+        for x in (-401.0, 401.0, float("nan"), float("inf")):
+            with self.subTest(x=x), self.assertRaises(ValueError):
+                interpolate_cross_section(left, right, x)
+
+    def test_rejects_incompatible_profile_topology_and_symmetry(self):
+        from src.board.sections import interpolate_cross_section
+        left, right = self.sections()
+        different_kind = BoardCrossSection(
+            "other", 400.0, 500.0, 55.0, bottom=TransverseProfile(kind="v")
+        )
+        with self.assertRaisesRegex(ValueError, "profile kinds"):
+            interpolate_cross_section(left, different_kind, 0.0)
+        asymmetric = BoardCrossSection(
+            "asym", 400.0, 500.0, 55.0, symmetry="asymmetric",
+            bottom=right.bottom, deck=right.deck,
+        )
+        with self.assertRaisesRegex(ValueError, "symmetry modes"):
+            interpolate_cross_section(left, asymmetric, 0.0)
+
+    def test_rejects_mismatched_optional_parameterization(self):
+        from src.board.sections import interpolate_cross_section
+        left, right = self.sections()
+        side_depths = BoardCrossSection(
+            "right", 400.0, 500.0, 55.0,
+            bottom=TransverseProfile(
+                kind="single_concave", depth_mm=4.0, half_width_u=0.8,
+                left_depth_mm=3.0, right_depth_mm=4.0,
+            ),
+            deck=right.deck,
+        )
+        with self.assertRaisesRegex(ValueError, "parameterization"):
+            interpolate_cross_section(left, side_depths, 0.0)
