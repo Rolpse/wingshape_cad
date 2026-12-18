@@ -401,5 +401,39 @@ class ShapeDocumentSchemaTests(unittest.TestCase):
         self.assertTrue(any("finite vec2 values" in error for error in errors),errors)
 
 
+    def test_v02_mirror_pair_id_cannot_collide_with_later_feature_entity(self):
+        doc=fixture("wingfoil-board-0.1.json")
+        doc["schema_version"]="0.2.0"
+        anchors=doc["curves"][0]["anchors"]
+        pair_id="shared-semantic-id"
+        doc["mirror_constraints"]=[{
+            "id":"mirror-global-id-check",
+            "curve_id":"curve-outline",
+            "enabled":False,
+            "revision":0,
+            "axis":{"type":"board_centerline_y0"},
+            "centerline_anchor_ids":[],
+            "anchor_pairs":[{
+                "id":pair_id,
+                "left_anchor_id":anchors[0]["id"],
+                "right_anchor_id":anchors[-1]["id"]
+            }]
+        }]
+        doc["feature_graph"]["nodes"]=[{
+            "id":pair_id,
+            "type":"custom",
+            "inputs":[],
+            "outputs":[],
+            "parameters":{},
+            "revision":0,
+            "enabled":True
+        }]
+        errors=validate_document(doc)
+        self.assertTrue(
+            any("duplicate semantic id 'shared-semantic-id'" in error for error in errors),
+            errors
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
