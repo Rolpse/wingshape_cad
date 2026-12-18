@@ -111,23 +111,29 @@ def generate_section_loft_mesh(
     if section_max_deviation_mm is not None:
         for left, right in zip(sections, sections[1:]):
             def refine(x0: float, x1: float, depth: int) -> None:
-                xm = x0 + 0.5 * (x1 - x0)
+                span = x1 - x0
                 v0 = interpolated_values(left, right, x0)
                 v1 = interpolated_values(left, right, x1)
-                vm = interpolated_values(left, right, xm)
                 maximum = 0.0
-                for index in range(len(u_values)):
-                    for actual, a, b in (
-                        (vm[1][index], v0[1][index], v1[1][index]),
-                        (vm[2][index], v0[2][index], v1[2][index]),
-                    ):
-                        maximum = max(maximum, abs(actual - 0.5 * (a + b)))
+                # Probe quarter, midpoint and three-quarter positions. A
+                # midpoint-only test can miss odd-symmetric interpolation error.
+                for fraction in (0.25, 0.5, 0.75):
+                    x_probe = x0 + fraction * span
+                    probe = interpolated_values(left, right, x_probe)
+                    for index in range(len(u_values)):
+                        for actual, a, b in (
+                            (probe[1][index], v0[1][index], v1[1][index]),
+                            (probe[2][index], v0[2][index], v1[2][index]),
+                        ):
+                            chord = a + fraction * (b - a)
+                            maximum = max(maximum, abs(actual - chord))
                 if maximum <= section_max_deviation_mm:
                     return
                 if depth >= 16:
                     raise ValueError(
                         "Adaptive section sampling reached max_depth before meeting deviation tolerance"
                     )
+                xm = x0 + 0.5 * span
                 adaptive_x.add(xm)
                 refine(x0, xm, depth + 1)
                 refine(xm, x1, depth + 1)
