@@ -59,8 +59,9 @@ def generate_section_loft_mesh(
     bottom sample values. The optional rocker tolerance inserts the profile's
     analytically checked chord-deviation samples into the same ring schedule
     used by both deck and bottom. ``section_max_deviation_mm`` optionally
-    refines each interval against the interpolated analytic section at its
-    midpoint, measuring vertical deck/bottom chord error over the lateral grid.
+    refines each interval against the interpolated analytic section at 15 evenly
+    spaced interior X probes, measuring vertical deck/bottom chord error over
+    the lateral grid. This remains a sampled criterion, not a continuous bound.
     This sampled criterion is not a certified continuous-surface bound.
     """
     if len(sections) < 2:
@@ -117,7 +118,8 @@ def generate_section_loft_mesh(
                 maximum = 0.0
                 # Probe quarter, midpoint and three-quarter positions. A
                 # midpoint-only test can miss odd-symmetric interpolation error.
-                for fraction in (0.25, 0.5, 0.75):
+                for probe_index in range(1, 16):
+                    fraction = probe_index / 16.0
                     x_probe = x0 + fraction * span
                     probe = interpolated_values(left, right, x_probe)
                     for index in range(len(u_values)):
