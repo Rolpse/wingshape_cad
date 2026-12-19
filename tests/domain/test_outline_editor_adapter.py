@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src.domain.outline_editor_adapter import merge_outline_into_shape_document, _segments_intersect
+from src.domain.outline_editor_adapter import merge_outline_into_shape_document, _segments_intersect, _check_collinear_outline
 from src.board.document_loft import generate_board_mesh_from_document
 from src.domain.shape_document import validate_shape_document
 
@@ -277,6 +277,30 @@ class OutlineEditorAdapterTests(unittest.TestCase):
             with self.subTest(invalid_id=invalid_id):
                 with self.assertRaisesRegex(ValueError, "id must be a non-empty string"):
                     merge_outline_into_shape_document(outline, copy.deepcopy(TEMPLATE))
+
+
+    def test_collinearity_check_is_invariant_under_large_translation(self):
+        # A non-degenerate 400 x 1600 mm rectangle remains non-collinear after
+        # translation. Absolute-coordinate-scaled tolerances used to reject it.
+        offset = 1_000_000_000.0
+        points = [
+            (offset, offset),
+            (offset + 400.0, offset),
+            (offset + 400.0, offset + 1600.0),
+            (offset, offset + 1600.0),
+            (offset, offset),
+        ]
+        _check_collinear_outline(points)
+
+        translated_line = [
+            (offset, offset),
+            (offset + 100.0, offset + 400.0),
+            (offset + 200.0, offset + 800.0),
+            (offset + 300.0, offset + 1200.0),
+        ]
+        with self.assertRaisesRegex(ValueError, "zero or numerically negligible planform area"):
+            _check_collinear_outline(translated_line)
+
 
 
 if __name__ == "__main__":
