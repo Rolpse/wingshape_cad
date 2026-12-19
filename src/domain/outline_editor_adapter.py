@@ -198,9 +198,18 @@ def _check_collinear_outline(points: list[tuple[float, float]]) -> None:
     distinct = next((point for point in points[1:] if point != points[0]), None)
     if distinct is None:
         raise ValueError("outline has zero or numerically negligible planform area")
-    scale = max(1.0, *(abs(value) for point in points for value in point))
-    tolerance = 1e-12 * scale * scale
-    if all(abs(_orient(points[0], distinct, point)) <= tolerance for point in points):
+    # Base the tolerance on local extent, not absolute world coordinates.
+    # Otherwise translating an unchanged outline far from the origin inflates
+    # the threshold and can misclassify a small but valid planform as collinear.
+    origin = points[0]
+    direction = (distinct[0] - origin[0], distinct[1] - origin[1])
+    extent = max(1.0, *(math.dist(origin, point) for point in points))
+    tolerance = 1e-12 * extent * extent
+    if all(
+        abs(direction[0] * (point[1] - origin[1]) -
+            direction[1] * (point[0] - origin[0])) <= tolerance
+        for point in points
+    ):
         raise ValueError("outline has zero or numerically negligible planform area")
 
 
