@@ -17,6 +17,11 @@ class LengthUnitConversionTests(unittest.TestCase):
             with self.subTest(source=source, target=target), self.assertRaises(UnitConversionError):
                 convert_length(1, source_unit=source, target_unit=target)
 
+    def test_non_string_units_are_rejected_with_domain_error(self):
+        for source, target in (([], "mm"), ("mm", []), (None, "mm"), ("mm", None)):
+            with self.subTest(source=source, target=target), self.assertRaises(UnitConversionError):
+                convert_length(1, source_unit=source, target_unit=target)
+
     def test_non_numeric_boolean_and_non_finite_values_are_rejected(self):
         for value in (True, False, "25.4", math.inf, -math.inf, math.nan):
             with self.subTest(value=value), self.assertRaises(UnitConversionError):
