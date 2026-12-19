@@ -101,8 +101,8 @@ class AdaptiveSectionLoftTests(unittest.TestCase):
         for ring_index, (x0, x1) in enumerate(zip(ring_x, ring_x[1:])):
             a = mesh.vertices[ring_index * ring_size:(ring_index + 1) * ring_size]
             b = mesh.vertices[(ring_index + 1) * ring_size:(ring_index + 2) * ring_size]
-            for step in range(1, 32):
-                t = step / 32.0
+            for step in range(1, 256):
+                t = step / 256.0
                 x = x0 + (x1 - x0) * t
                 exact = interpolate_cross_section(sections[0], sections[1], x)
                 for lateral_index, u in enumerate(
