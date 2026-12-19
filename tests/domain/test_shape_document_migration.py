@@ -11,15 +11,16 @@ from src.domain.shape_document import (
 )
 
 ROOT = Path(__file__).resolve().parents[2]
+FIXTURES = ROOT / "examples" / "domain"
+
+
+def fixture(name):
+    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 
 
 class ShapeDocumentMigrationPersistenceTests(unittest.TestCase):
     def test_migration_is_non_mutating_and_survives_json_round_trip(self):
-        source = json.loads(
-            (ROOT / "examples" / "domain" / "surfboard-0.1.json").read_text(
-                encoding="utf-8"
-            )
-        )
+        source = fixture("surfboard-0.1.json")
         outline_id = source["board"]["outline_curve_id"]
         outline = next(curve for curve in source["curves"] if curve["id"] == outline_id)
         points = [[-100, -20], [100, -20], [100, 20], [-100, 20]]
@@ -70,19 +71,17 @@ class ShapeDocumentMigrationPersistenceTests(unittest.TestCase):
         )
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class MigrationToleranceValidationTests(unittest.TestCase):
     def test_migration_rejects_boolean_tolerance(self):
-        from src.domain.shape_document import migrate_document_0_1_to_0_2
         document = fixture("surfboard-0.1.json")
         with self.assertRaisesRegex(ValueError, "finite non-negative number"):
             migrate_document_0_1_to_0_2(document, residual_tolerance_mm=True)
 
     def test_migration_rejects_non_numeric_tolerance(self):
-        from src.domain.shape_document import migrate_document_0_1_to_0_2
         document = fixture("surfboard-0.1.json")
         with self.assertRaisesRegex(ValueError, "finite non-negative number"):
             migrate_document_0_1_to_0_2(document, residual_tolerance_mm="0.01")
+
+
+if __name__ == "__main__":
+    unittest.main()
