@@ -24,7 +24,8 @@ def convert_length(value: int | float, *, source_unit: str,
     The returned value must remain finite and non-zero inputs must not silently
     underflow to zero.
     """
-    if source_unit not in _UNITS or target_unit not in _UNITS:
+    if (not isinstance(source_unit, str) or not isinstance(target_unit, str)
+            or source_unit not in _UNITS or target_unit not in _UNITS):
         raise UnitConversionError("source_unit and target_unit must be 'mm' or 'inch'")
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise UnitConversionError("length must be a numeric value, not bool or text")
