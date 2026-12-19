@@ -216,12 +216,14 @@ def _check_collinear_outline(points: list[tuple[float, float]]) -> None:
 def _check_nondegenerate_outline(points: list[tuple[float, float]]) -> None:
     """Reject zero-area loops after specific collapsed-span and crossing checks."""
     # The flattened closed loop includes its first point again at the end.
+    origin_x, origin_y = points[0]
+    local_points = [(x - origin_x, y - origin_y) for x, y in points]
     twice_area = sum(
         a[0] * b[1] - b[0] * a[1]
-        for a, b in zip(points, points[1:])
+        for a, b in zip(local_points, local_points[1:])
     )
-    scale = max(1.0, *(abs(value) for point in points for value in point))
-    if abs(twice_area) <= 1e-12 * scale * scale:
+    extent = max(1.0, *(math.hypot(x, y) for x, y in local_points))
+    if abs(twice_area) <= 1e-12 * extent * extent:
         raise ValueError("outline has zero or numerically negligible planform area")
 
 
