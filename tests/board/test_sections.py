@@ -49,6 +49,42 @@ class TransverseProfileTests(unittest.TestCase):
                 deck=TransverseProfile("single_concave", depth_mm=3),
             )
 
+    def test_analytic_derivatives_match_finite_differences_away_from_knots(self):
+        profiles = (
+            (TransverseProfile("flat"), 0.31),
+            (TransverseProfile("v", depth_mm=4.0), 0.31),
+            (TransverseProfile("single_concave", depth_mm=3.0, half_width_u=0.8), 0.31),
+            (TransverseProfile("double_concave", depth_mm=2.0, center_u=0.4,
+                               half_width_u=0.3), 0.62),
+            (TransverseProfile("dome", depth_mm=5.0), 0.31),
+            (TransverseProfile("standing_area", depth_mm=4.0,
+                               standing_half_width_u=0.3, blend_width_u=0.4), 0.51),
+        )
+        step = 1e-6
+        for profile, u in profiles:
+            with self.subTest(kind=profile.kind):
+                numerical = (profile.evaluate(u + step) - profile.evaluate(u - step)) / (2 * step)
+                self.assertAlmostEqual(profile.derivative(u), numerical, delta=2e-6)
+
+    def test_symmetric_profile_derivative_has_odd_parity(self):
+        profiles = (
+            TransverseProfile("single_concave", depth_mm=3.0),
+            TransverseProfile("dome", depth_mm=5.0),
+            TransverseProfile("standing_area", depth_mm=2.0),
+        )
+        for profile in profiles:
+            with self.subTest(kind=profile.kind):
+                for u in (0.17, 0.42, 0.83):
+                    self.assertAlmostEqual(
+                        profile.derivative(-u), -profile.derivative(u), delta=1e-12
+                    )
+
+    def test_derivative_rejects_nonfinite_and_out_of_domain_coordinates(self):
+        profile = TransverseProfile("dome", depth_mm=2.0)
+        for u in (float("nan"), float("inf"), -1.01, 1.01):
+            with self.subTest(u=u), self.assertRaises(ValueError):
+                profile.derivative(u)
+
     def test_u_outside_domain_rejected(self):
         with self.assertRaises(ValueError):
             TransverseProfile().evaluate(1.01)
