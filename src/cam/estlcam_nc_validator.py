@@ -23,6 +23,10 @@ class AxisLimit:
     maximum: float
 
     def __post_init__(self) -> None:
+        values = (self.minimum, self.maximum)
+        if any(isinstance(value, bool) or not isinstance(value, (int, float))
+               for value in values):
+            raise ValueError("axis limits must be numeric values, not bool")
         if (not math.isfinite(self.minimum) or not math.isfinite(self.maximum)
                 or self.minimum >= self.maximum):
             raise ValueError("axis limits must be finite and minimum < maximum")
@@ -54,9 +58,12 @@ class EstlcamNCValidator:
         if set(self.axis_limits) - {"X", "Y", "Z"}:
             raise ValueError("axis_limits may contain only X, Y, Z")
         if maximum_feed is not None and (
-            not math.isfinite(maximum_feed) or maximum_feed <= 0
+            isinstance(maximum_feed, bool)
+            or not isinstance(maximum_feed, (int, float))
+            or not math.isfinite(maximum_feed)
+            or maximum_feed <= 0
         ):
-            raise ValueError("maximum_feed must be finite and > 0")
+            raise ValueError("maximum_feed must be a finite numeric value > 0, not bool")
         self.maximum_feed = maximum_feed
         self.allow_arcs = allow_arcs
         self.allow_spindle_words = allow_spindle_words
