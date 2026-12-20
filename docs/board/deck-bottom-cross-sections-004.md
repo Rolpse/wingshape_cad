@@ -207,3 +207,10 @@ continuous-surface error bound. It controls only the sampled vertical section
 deviation; it does not certify between-lateral-sample curvature, rail shape,
 normal deviation, or a global Hausdorff distance. Without the option, the
 existing linear interpolation of evaluated surface samples is preserved.
+
+
+## Analytic transverse slope evaluation
+
+`TransverseProfile.derivative(u)` returns the analytic derivative of the profile offset with respect to normalized lateral coordinate u. Since u is dimensionless, its numeric unit is mm per unit-u. The implementation covers flat, V, single-concave, double-concave, dome and standing-area profiles. At the V-profile keel cusp, the documented convention returns the symmetric subgradient 0; a one-sided tangent is obtained by evaluating on the relevant side. The derivative is intended to support rail/section tangent diagnostics; it does not yet impose G1/G2 continuity between independently defined deck, rail and bottom patches.
+
+Regression tests compare analytic derivatives with central finite differences away from piecewise breakpoints and verify odd derivative parity for symmetric profiles. These tests validate the derivative formulas, not rail continuity of a complete loft.
