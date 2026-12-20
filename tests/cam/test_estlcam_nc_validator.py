@@ -7,6 +7,14 @@ class EstlcamNCValidatorTests(unittest.TestCase):
         self.validator = EstlcamNCValidator(expected_unit="mm", axis_limits={
             "X": AxisLimit(0, 1000), "Y": AxisLimit(0, 500), "Z": AxisLimit(-100, 100)})
 
+    def test_rejects_boolean_axis_limits(self):
+        with self.assertRaisesRegex(ValueError, "not bool"):
+            AxisLimit(False, 100)
+
+    def test_rejects_boolean_maximum_feed(self):
+        with self.assertRaisesRegex(ValueError, "not bool"):
+            EstlcamNCValidator(expected_unit="mm", maximum_feed=True)
+
     def test_accepts_explicit_linear_xyz_moves(self):
         report = self.validator.validate("G00 X0 Y0 Z10\nG01 X250 Y30 Z-2 F1200")
         self.assertTrue(report.ok, report.errors)
