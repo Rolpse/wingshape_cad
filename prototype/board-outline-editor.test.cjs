@@ -389,6 +389,18 @@ test('JSON import parser accepts a valid exported outline without changing its g
   const parsed = parseInApp(app, data);
   assert.equal(parsed.anchors.length, 6);
   assert.equal(parsed.anchors.map(a => a.id).join('|'), data.anchors.map(a => a.id).join('|'));
+  assert.deepEqual(
+    parsed.anchors.map(a => ({
+      id:a.id, x:a.x, y:a.y, ix:a.ix, iy:a.iy, ox:a.ox, oy:a.oy, mode:a.mode
+    })),
+    data.anchors.map(a => ({
+      id:a.id, x:a.position[0], y:a.position[1],
+      ix:a.incoming_handle[0], iy:a.incoming_handle[1],
+      ox:a.outgoing_handle[0], oy:a.outgoing_handle[1],
+      mode:a.continuity
+    })),
+    'JSON round-trip must preserve every anchor coordinate, both handles, continuity and stable IDs'
+  );
   assertSymmetric(parsed.anchors);
 });
 
