@@ -51,6 +51,51 @@ class TransverseProfile:
         t = min(1.0, max(0.0, t))
         return t * t * (3.0 - 2.0 * t)
 
+    def derivative(self, u: float) -> float:
+        """Return the analytic transverse slope d(offset_mm)/du.
+
+        The normalized coordinate u is dimensionless, so the returned slope
+        has millimetres per unit-u. At the V-profile keel cusp, zero is the
+        documented symmetric subgradient convention; callers needing a
+        one-sided rail/keel tangent should evaluate on the corresponding side.
+        """
+        if not math.isfinite(u) or not -1.0 <= u <= 1.0:
+            raise ValueError("u must be finite and within [-1, 1]")
+        a = abs(u)
+        sign_u = -1.0 if u < 0.0 else 1.0
+        if self.kind == "flat":
+            return 0.0
+        if self.kind == "v":
+            if u == 0.0:
+                return 0.0
+            depth = self.left_depth_mm if u < 0 and self.left_depth_mm is not None else self.depth_mm
+            depth = self.right_depth_mm if u >= 0 and self.right_depth_mm is not None else depth
+            return depth * sign_u
+        if self.kind == "single_concave":
+            if a >= self.half_width_u:
+                return 0.0
+            ratio = a / self.half_width_u
+            return (4.0 * self.depth_mm * a / self.half_width_u**2
+                    * (1.0 - ratio**2) * sign_u)
+        if self.kind == "double_concave":
+            depth = self.left_depth_mm if u < 0 and self.left_depth_mm is not None else self.depth_mm
+            depth = self.right_depth_mm if u >= 0 and self.right_depth_mm is not None else depth
+            delta = a - self.center_u
+            distance = abs(delta)
+            if distance >= self.half_width_u or delta == 0.0:
+                return 0.0
+            ratio = distance / self.half_width_u
+            return (4.0 * depth * distance / self.half_width_u**2
+                    * (1.0 - ratio**2) * (1.0 if delta > 0 else -1.0) * sign_u)
+        if self.kind == "dome":
+            return -2.0 * self.depth_mm * u
+        # Derivative of the clamped cubic smoothstep standing-area blend.
+        t = (a - self.standing_half_width_u) / self.blend_width_u
+        if t <= 0.0 or t >= 1.0:
+            return 0.0
+        return (6.0 * self.depth_mm * t * (1.0 - t)
+                / self.blend_width_u * sign_u)
+
     def evaluate(self, u: float) -> float:
         """Return vertical offset in mm relative to the profile baseline."""
         if not math.isfinite(u) or not -1.0 <= u <= 1.0:
