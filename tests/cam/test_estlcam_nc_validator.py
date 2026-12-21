@@ -59,6 +59,33 @@ class EstlcamNCValidatorTests(unittest.TestCase):
             with self.subTest(feed=feed):
                 self.assertFalse(self.validator.validate(f"G01 X10 Y0 Z0 {feed}").ok)
 
+    def test_requires_explicit_feed_when_maximum_is_configured(self):
+        bounded = EstlcamNCValidator(
+            expected_unit="mm",
+            axis_limits={
+                "X": AxisLimit(0, 100),
+                "Y": AxisLimit(0, 100),
+                "Z": AxisLimit(-10, 10),
+            },
+            maximum_feed=500,
+        )
+        report = bounded.validate("G00 X0 Y0 Z0\\nG01 X10 Y0 Z0")
+        self.assertFalse(report.ok)
+        self.assertTrue(any("explicit feed F is required" in e for e in report.errors))
+
+    def test_explicit_feed_within_limit_is_accepted(self):
+        bounded = EstlcamNCValidator(
+            expected_unit="mm",
+            axis_limits={
+                "X": AxisLimit(0, 100),
+                "Y": AxisLimit(0, 100),
+                "Z": AxisLimit(-10, 10),
+            },
+            maximum_feed=500,
+        )
+        report = bounded.validate("G00 X0 Y0 Z0\\nG01 X10 Y0 Z0 F250")
+        self.assertTrue(report.ok, report.errors)
+
     def test_rejects_empty_program(self):
         self.assertFalse(self.validator.validate("  \n ").ok)
 
