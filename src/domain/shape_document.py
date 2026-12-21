@@ -569,6 +569,13 @@ def migrate_document_0_1_to_0_2(document: dict[str, Any], *, residual_tolerance_
             or not math.isfinite(residual_tolerance_mm)
             or residual_tolerance_mm < 0):
         raise ValueError("residual_tolerance_mm must be a finite non-negative number")
+
+    # Validate legacy input before inference so malformed anchors produce
+    # actionable ShapeDocumentError messages rather than KeyError/TypeError.
+    source_errors = validate_document(document)
+    if source_errors:
+        raise ShapeDocumentError(["source schema 0.1.0 document is invalid; migration refused", *source_errors])
+
     result=copy.deepcopy(document)
     result["schema_version"]="0.2.0"
     result["mirror_constraints"]=[]
