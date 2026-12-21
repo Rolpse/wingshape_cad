@@ -382,6 +382,8 @@ def validate_document(document: dict[str, Any], *, use_json_schema: bool = True)
 
 
     if version == "0.2.0":
+        if "mirror_constraints" not in document:
+            errors.append("mirror_constraints is required for schema 0.2.0")
         constraints = document.get("mirror_constraints", [])
         if not isinstance(constraints, list):
             errors.append("mirror_constraints must be an array")
