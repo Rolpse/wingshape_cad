@@ -178,3 +178,27 @@ class CrossSectionInterpolationTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "parameterization"):
             interpolate_cross_section(left, side_depths, 0.0)
+
+
+class CrossSectionValidationArgumentTests(unittest.TestCase):
+    def setUp(self):
+        self.section = BoardCrossSection("validation", 0.0, 420.0, 12.0)
+
+    def test_validate_rejects_non_integer_or_too_small_sample_counts(self):
+        for samples in (True, 2, 2.5, 0, -1):
+            with self.subTest(samples=samples), self.assertRaisesRegex(
+                ValueError, "samples must be an integer"
+            ):
+                self.section.validate(samples=samples)
+
+    def test_validate_rejects_nonfinite_or_nonpositive_minimum_thickness(self):
+        for minimum in (0.0, -0.1, float("nan"), float("inf"), -float("inf")):
+            with self.subTest(minimum=minimum), self.assertRaisesRegex(
+                ValueError, "min_thickness_mm must be finite and positive"
+            ):
+                self.section.validate(min_thickness_mm=minimum)
+
+    def test_validate_accepts_extreme_valid_sampling_and_thickness_limits(self):
+        thin = BoardCrossSection("thin-valid", 0.0, 420.0, 0.100001)
+        thin.validate(samples=10001, min_thickness_mm=0.1)
+        self.section.validate(samples=3, min_thickness_mm=0.001)
