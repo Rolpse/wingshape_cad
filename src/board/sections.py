@@ -156,8 +156,10 @@ class BoardCrossSection:
         return bottom, deck
 
     def validate(self, samples: int = 401, min_thickness_mm: float = 0.1) -> None:
-        if samples < 3:
-            raise ValueError("At least three validation samples are required")
+        if isinstance(samples, bool) or not isinstance(samples, int) or samples < 3:
+            raise ValueError("samples must be an integer of at least 3")
+        if not math.isfinite(min_thickness_mm) or min_thickness_mm <= 0.0:
+            raise ValueError("min_thickness_mm must be finite and positive")
         for i in range(samples):
             u = -1.0 + 2.0 * i / (samples - 1)
             bottom, deck = self.evaluate(u)
