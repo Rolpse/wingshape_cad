@@ -180,6 +180,12 @@ class EstlcamNCValidator:
                     f"line {line_no}: feed word F is not accepted on rapid G00 moves"
                 )
                 continue
+            if g in ("1", "01") and self.maximum_feed is not None and "F" not in words:
+                report.errors.append(
+                    f"line {line_no}: explicit feed F is required when a maximum feed is configured; "
+                    "modal feed state cannot be verified by this static validator"
+                )
+                continue
             axes = [axis for axis in ("X", "Y", "Z") if axis in words]
             if not axes:
                 report.errors.append(f"line {line_no}: motion requires at least one XYZ coordinate")
