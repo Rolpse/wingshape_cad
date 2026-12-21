@@ -72,6 +72,15 @@ class ShapeDocumentMigrationPersistenceTests(unittest.TestCase):
 
 
 class MigrationToleranceValidationTests(unittest.TestCase):
+    def test_migration_rejects_malformed_legacy_anchor_before_inference(self):
+        document = fixture("surfboard-0.1.json")
+        outline_id = document["board"]["outline_curve_id"]
+        outline = next(curve for curve in document["curves"] if curve["id"] == outline_id)
+        del outline["anchors"][0]["incoming_handle"]
+
+        with self.assertRaisesRegex(ValueError, "source schema 0.1.0 document is invalid"):
+            migrate_document_0_1_to_0_2(document)
+
     def test_migration_rejects_boolean_tolerance(self):
         document = fixture("surfboard-0.1.json")
         with self.assertRaisesRegex(ValueError, "finite non-negative number"):
