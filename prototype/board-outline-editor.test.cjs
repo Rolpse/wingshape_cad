@@ -363,6 +363,8 @@ function parseInApp(app, data) {
   return JSON.parse(JSON.stringify(vm.runInContext('parseImportedOutline(' + encoded + ')', app.context)));
 }
 
+function canonicalZero(value) { return value === 0 ? 0 : value; }
+
 function exportedOutline(app) {
   const model = app.model();
   return {
@@ -391,7 +393,7 @@ test('JSON import parser accepts a valid exported outline without changing its g
   assert.equal(parsed.anchors.map(a => a.id).join('|'), data.anchors.map(a => a.id).join('|'));
   assert.deepEqual(
     parsed.anchors.map(a => ({
-      id:a.id, x:a.x, y:a.y, ix:a.ix, iy:a.iy, ox:a.ox, oy:a.oy, mode:a.mode
+      id:a.id, x:canonicalZero(a.x), y:canonicalZero(a.y), ix:canonicalZero(a.ix), iy:canonicalZero(a.iy), ox:canonicalZero(a.ox), oy:canonicalZero(a.oy), mode:a.mode
     })),
     data.anchors.map(a => ({
       id:a.id, x:a.position[0], y:a.position[1],
