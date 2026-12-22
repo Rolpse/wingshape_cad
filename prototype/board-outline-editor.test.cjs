@@ -396,9 +396,9 @@ test('JSON import parser accepts a valid exported outline without changing its g
       id:a.id, x:canonicalZero(a.x), y:canonicalZero(a.y), ix:canonicalZero(a.ix), iy:canonicalZero(a.iy), ox:canonicalZero(a.ox), oy:canonicalZero(a.oy), mode:a.mode
     })),
     data.anchors.map(a => ({
-      id:a.id, x:a.position[0], y:a.position[1],
-      ix:a.incoming_handle[0], iy:a.incoming_handle[1],
-      ox:a.outgoing_handle[0], oy:a.outgoing_handle[1],
+      id:a.id, x:canonicalZero(a.position[0]), y:canonicalZero(a.position[1]),
+      ix:canonicalZero(a.incoming_handle[0]), iy:canonicalZero(a.incoming_handle[1]),
+      ox:canonicalZero(a.outgoing_handle[0]), oy:canonicalZero(a.outgoing_handle[1]),
       mode:a.continuity
     })),
     'JSON round-trip must preserve every anchor coordinate, both handles, continuity and stable IDs'
