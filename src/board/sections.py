@@ -52,13 +52,7 @@ class TransverseProfile:
         return t * t * (3.0 - 2.0 * t)
 
     def derivative(self, u: float) -> float:
-        """Return the analytic transverse slope d(offset_mm)/du.
-
-        The normalized coordinate u is dimensionless, so the returned slope
-        has millimetres per unit-u. At the V-profile keel cusp, zero is the
-        documented symmetric subgradient convention; callers needing a
-        one-sided rail/keel tangent should evaluate on the corresponding side.
-        """
+        """Return analytic d(offset_mm)/du (mm per dimensionless u)."""
         if not math.isfinite(u) or not -1.0 <= u <= 1.0:
             raise ValueError("u must be finite and within [-1, 1]")
         a = abs(u)
@@ -89,7 +83,6 @@ class TransverseProfile:
                     * (1.0 - ratio**2) * (1.0 if delta > 0 else -1.0) * sign_u)
         if self.kind == "dome":
             return -2.0 * self.depth_mm * u
-        # Derivative of the clamped cubic smoothstep standing-area blend.
         t = (a - self.standing_half_width_u) / self.blend_width_u
         if t <= 0.0 or t >= 1.0:
             return 0.0
@@ -118,7 +111,6 @@ class TransverseProfile:
             return -depth * (1.0 - t * t) ** 2
         if self.kind == "dome":
             return self.depth_mm * (1.0 - u * u)
-        # Flat central standing zone, smoothly blending to the surrounding deck.
         edge = self.standing_half_width_u
         t = max(0.0, (a - edge) / self.blend_width_u)
         return self.depth_mm * self._smoothstep(t)
@@ -155,6 +147,23 @@ class BoardCrossSection:
         deck = self.bottom_z_mm + self.thickness_mm + self.deck.evaluate(u)
         return bottom, deck
 
+    def rail_slopes_mm_per_mm(self) -> tuple[float, float, float, float]:
+        """Return physical dZ/dY slopes at left/right bottom/deck rail edges.
+
+        Tuple order is (left_bottom, left_deck, right_bottom, right_deck).
+        Since y = u * width_mm / 2, the chain rule gives dZ/dY =
+        (2 / width_mm) * dZ/du. Values are dimensionless mm/mm slopes.
+        This diagnoses the transverse tangent of each surface at the rail edge;
+        it does not assert continuity through a separately modelled rail patch.
+        """
+        scale = 2.0 / self.width_mm
+        return (
+            scale * self.bottom.derivative(-1.0),
+            scale * self.deck.derivative(-1.0),
+            scale * self.bottom.derivative(1.0),
+            scale * self.deck.derivative(1.0),
+        )
+
     def validate(self, samples: int = 401, min_thickness_mm: float = 0.1) -> None:
         if isinstance(samples, bool) or not isinstance(samples, int) or samples < 3:
             raise ValueError("samples must be an integer of at least 3")
@@ -179,20 +188,12 @@ class BoardCrossSection:
                     raise ValueError(f"{self.section_id}: asymmetric profile in symmetric mode")
 
 
-
 def interpolate_cross_section(
     left: BoardCrossSection,
     right: BoardCrossSection,
     x_mm: float,
 ) -> BoardCrossSection:
-    """Linearly interpolate compatible sections at a longitudinal X coordinate.
-
-    X must lie inside the ordered endpoint interval. Profile topology and
-    symmetry mode are structural: they must match rather than being blended.
-    Numeric profile parameters are interpolated in their native units
-    (millimetres for depths, dimensionless for normalized coordinates).
-    The returned section is validated by BoardCrossSection.__post_init__.
-    """
+    """Linearly interpolate compatible sections at a longitudinal X coordinate."""
     if not math.isfinite(x_mm):
         raise ValueError("x_mm must be finite")
     if right.x_mm <= left.x_mm:
@@ -206,9 +207,7 @@ def interpolate_cross_section(
         t = (x_mm - left.x_mm) / (right.x_mm - left.x_mm)
         return a + (b - a) * t
 
-    def blend_profile(
-        a: TransverseProfile, b: TransverseProfile
-    ) -> TransverseProfile:
+    def blend_profile(a: TransverseProfile, b: TransverseProfile) -> TransverseProfile:
         if a.kind != b.kind:
             raise ValueError("Cannot interpolate different transverse profile kinds")
         optional_names = ("left_depth_mm", "right_depth_mm")
@@ -216,28 +215,18 @@ def interpolate_cross_section(
                for name in optional_names):
             raise ValueError("Transverse profile parameterization must match")
         return TransverseProfile(
-            kind=a.kind,
-            depth_mm=blend(a.depth_mm, b.depth_mm),
+            kind=a.kind, depth_mm=blend(a.depth_mm, b.depth_mm),
             half_width_u=blend(a.half_width_u, b.half_width_u),
             center_u=blend(a.center_u, b.center_u),
-            left_depth_mm=(
-                None if a.left_depth_mm is None
-                else blend(a.left_depth_mm, b.left_depth_mm)
-            ),
-            right_depth_mm=(
-                None if a.right_depth_mm is None
-                else blend(a.right_depth_mm, b.right_depth_mm)
-            ),
-            standing_half_width_u=blend(
-                a.standing_half_width_u, b.standing_half_width_u
-            ),
+            left_depth_mm=None if a.left_depth_mm is None else blend(a.left_depth_mm, b.left_depth_mm),
+            right_depth_mm=None if a.right_depth_mm is None else blend(a.right_depth_mm, b.right_depth_mm),
+            standing_half_width_u=blend(a.standing_half_width_u, b.standing_half_width_u),
             blend_width_u=blend(a.blend_width_u, b.blend_width_u),
         )
 
     return BoardCrossSection(
         section_id=f"{left.section_id}:{right.section_id}@{x_mm:g}",
-        x_mm=x_mm,
-        width_mm=blend(left.width_mm, right.width_mm),
+        x_mm=x_mm, width_mm=blend(left.width_mm, right.width_mm),
         thickness_mm=blend(left.thickness_mm, right.thickness_mm),
         bottom_z_mm=blend(left.bottom_z_mm, right.bottom_z_mm),
         symmetry=left.symmetry,
