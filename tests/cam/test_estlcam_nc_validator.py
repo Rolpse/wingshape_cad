@@ -69,7 +69,7 @@ class EstlcamNCValidatorTests(unittest.TestCase):
             },
             maximum_feed=500,
         )
-        report = bounded.validate("G00 X0 Y0 Z0\\nG01 X10 Y0 Z0")
+        report = bounded.validate("G00 X0 Y0 Z0\nG01 X10 Y0 Z0")
         self.assertFalse(report.ok)
         self.assertTrue(any("explicit feed F is required" in e for e in report.errors))
 
@@ -83,8 +83,28 @@ class EstlcamNCValidatorTests(unittest.TestCase):
             },
             maximum_feed=500,
         )
-        report = bounded.validate("G00 X0 Y0 Z0\\nG01 X10 Y0 Z0 F250")
+        report = bounded.validate("G00 X0 Y0 Z0\nG01 X10 Y0 Z0 F250")
         self.assertTrue(report.ok, report.errors)
+
+
+    def test_profile_bounded_validator_requires_complete_initial_xyz(self):
+        bounded = EstlcamNCValidator(
+            expected_unit="mm",
+            axis_limits={
+                "X": AxisLimit(0, 100),
+                "Y": AxisLimit(0, 100),
+                "Z": AxisLimit(-10, 10),
+            },
+            maximum_feed=500,
+            require_full_position=True,
+        )
+        partial = bounded.validate("G00 X0 Y0\\nG01 X10 Y10 Z0 F250")
+        self.assertFalse(partial.ok)
+        self.assertTrue(any("initial position must establish X, Y, and Z" in e
+                            for e in partial.errors))
+
+        complete = bounded.validate("G00 X0 Y0 Z0\\nG01 X10 Y10 Z0 F250")
+        self.assertTrue(complete.ok, complete.errors)
 
     def test_rejects_empty_program(self):
         self.assertFalse(self.validator.validate("  \n ").ok)
