@@ -33,13 +33,10 @@ class TransverseProfileTests(unittest.TestCase):
         self.assertAlmostEqual(p.evaluate(1), 0)
 
     def test_asymmetric_v_allowed_only_when_declared_asymmetric(self):
-        profile = TransverseProfile("v", depth_mm=0,
-                                    left_depth_mm=2, right_depth_mm=5)
-        BoardCrossSection("asym", 0, 500, 80, symmetry="asymmetric",
-                          bottom=profile)
+        profile = TransverseProfile("v", depth_mm=0, left_depth_mm=2, right_depth_mm=5)
+        BoardCrossSection("asym", 0, 500, 80, symmetry="asymmetric", bottom=profile)
         with self.assertRaisesRegex(ValueError, "asymmetric profile"):
-            BoardCrossSection("wrong-mode", 0, 500, 80, symmetry="symmetric",
-                              bottom=profile)
+            BoardCrossSection("wrong-mode", 0, 500, 80, symmetry="symmetric", bottom=profile)
 
     def test_deck_bottom_crossing_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "thickness"):
@@ -75,9 +72,7 @@ class TransverseProfileTests(unittest.TestCase):
         for profile in profiles:
             with self.subTest(kind=profile.kind):
                 for u in (0.17, 0.42, 0.83):
-                    self.assertAlmostEqual(
-                        profile.derivative(-u), -profile.derivative(u), delta=1e-12
-                    )
+                    self.assertAlmostEqual(profile.derivative(-u), -profile.derivative(u), delta=1e-12)
 
     def test_derivative_rejects_nonfinite_and_out_of_domain_coordinates(self):
         profile = TransverseProfile("dome", depth_mm=2.0)
@@ -100,25 +95,17 @@ class TransverseProfileTests(unittest.TestCase):
         self.assertAlmostEqual(d, 102)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class CrossSectionInterpolationTests(unittest.TestCase):
     def sections(self):
         left = BoardCrossSection(
             "left", -400.0, 300.0, 45.0, bottom_z_mm=2.0,
-            bottom=TransverseProfile(
-                kind="single_concave", depth_mm=2.0, half_width_u=0.5
-            ),
-            deck=TransverseProfile(kind="dome", depth_mm=1.0),
+            bottom=TransverseProfile("single_concave", depth_mm=2.0, half_width_u=0.5),
+            deck=TransverseProfile("dome", depth_mm=1.0),
         )
         right = BoardCrossSection(
             "right", 400.0, 500.0, 55.0, bottom_z_mm=6.0,
-            bottom=TransverseProfile(
-                kind="single_concave", depth_mm=4.0, half_width_u=0.8
-            ),
-            deck=TransverseProfile(kind="dome", depth_mm=3.0),
+            bottom=TransverseProfile("single_concave", depth_mm=4.0, half_width_u=0.8),
+            deck=TransverseProfile("dome", depth_mm=3.0),
         )
         return left, right
 
@@ -153,15 +140,11 @@ class CrossSectionInterpolationTests(unittest.TestCase):
     def test_rejects_incompatible_profile_topology_and_symmetry(self):
         from src.board.sections import interpolate_cross_section
         left, right = self.sections()
-        different_kind = BoardCrossSection(
-            "other", 400.0, 500.0, 55.0, bottom=TransverseProfile(kind="v")
-        )
+        different_kind = BoardCrossSection("other", 400.0, 500.0, 55.0, bottom=TransverseProfile("v"))
         with self.assertRaisesRegex(ValueError, "profile kinds"):
             interpolate_cross_section(left, different_kind, 0.0)
-        asymmetric = BoardCrossSection(
-            "asym", 400.0, 500.0, 55.0, symmetry="asymmetric",
-            bottom=right.bottom, deck=right.deck,
-        )
+        asymmetric = BoardCrossSection("asym", 400.0, 500.0, 55.0, symmetry="asymmetric",
+                                       bottom=right.bottom, deck=right.deck)
         with self.assertRaisesRegex(ValueError, "symmetry modes"):
             interpolate_cross_section(left, asymmetric, 0.0)
 
@@ -170,10 +153,8 @@ class CrossSectionInterpolationTests(unittest.TestCase):
         left, right = self.sections()
         side_depths = BoardCrossSection(
             "right", 400.0, 500.0, 55.0,
-            bottom=TransverseProfile(
-                kind="single_concave", depth_mm=4.0, half_width_u=0.8,
-                left_depth_mm=3.0, right_depth_mm=4.0,
-            ),
+            bottom=TransverseProfile("single_concave", depth_mm=4.0, half_width_u=0.8,
+                                     left_depth_mm=3.0, right_depth_mm=4.0),
             deck=right.deck,
         )
         with self.assertRaisesRegex(ValueError, "parameterization"):
@@ -186,19 +167,36 @@ class CrossSectionValidationArgumentTests(unittest.TestCase):
 
     def test_validate_rejects_non_integer_or_too_small_sample_counts(self):
         for samples in (True, 2, 2.5, 0, -1):
-            with self.subTest(samples=samples), self.assertRaisesRegex(
-                ValueError, "samples must be an integer"
-            ):
+            with self.subTest(samples=samples), self.assertRaisesRegex(ValueError, "samples must be an integer"):
                 self.section.validate(samples=samples)
 
     def test_validate_rejects_nonfinite_or_nonpositive_minimum_thickness(self):
         for minimum in (0.0, -0.1, float("nan"), float("inf"), -float("inf")):
-            with self.subTest(minimum=minimum), self.assertRaisesRegex(
-                ValueError, "min_thickness_mm must be finite and positive"
-            ):
+            with self.subTest(minimum=minimum), self.assertRaisesRegex(ValueError, "min_thickness_mm must be finite and positive"):
                 self.section.validate(min_thickness_mm=minimum)
 
     def test_validate_accepts_extreme_valid_sampling_and_thickness_limits(self):
         thin = BoardCrossSection("thin-valid", 0.0, 420.0, 0.100001)
         thin.validate(samples=10001, min_thickness_mm=0.1)
         self.section.validate(samples=3, min_thickness_mm=0.001)
+
+    def test_rail_slopes_are_converted_from_normalized_u_to_physical_y(self):
+        section = BoardCrossSection(
+            "rail-slopes", 0.0, 400.0, 80.0,
+            bottom=TransverseProfile("v", depth_mm=4.0),
+            deck=TransverseProfile("dome", depth_mm=5.0),
+        )
+        left_bottom, left_deck, right_bottom, right_deck = section.rail_slopes_mm_per_mm()
+        self.assertAlmostEqual(left_bottom, -0.02)
+        self.assertAlmostEqual(left_deck, 0.05)
+        self.assertAlmostEqual(right_bottom, 0.02)
+        self.assertAlmostEqual(right_deck, -0.05)
+
+    def test_rail_slopes_scale_with_inverse_board_width(self):
+        narrow = BoardCrossSection("narrow", 0.0, 200.0, 80.0,
+                                   deck=TransverseProfile("dome", depth_mm=5.0))
+        wide = BoardCrossSection("wide", 0.0, 400.0, 80.0,
+                                 deck=TransverseProfile("dome", depth_mm=5.0))
+        narrow_slope = narrow.rail_slopes_mm_per_mm()[1]
+        wide_slope = wide.rail_slopes_mm_per_mm()[1]
+        self.assertAlmostEqual(narrow_slope, 2.0 * wide_slope)
