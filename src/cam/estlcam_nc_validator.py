@@ -50,7 +50,8 @@ class EstlcamNCValidator:
     def __init__(self, *, expected_unit: str | None = None,
                  axis_limits: Mapping[str, AxisLimit] | None = None,
                  maximum_feed: float | None = None,
-                 allow_arcs: bool = False, allow_spindle_words: bool = False) -> None:
+                 allow_arcs: bool = False, allow_spindle_words: bool = False,
+                 require_full_position: bool = False) -> None:
         if expected_unit not in (None, "mm", "inch"):
             raise ValueError("expected_unit must be 'mm', 'inch', or None")
         self.expected_unit = expected_unit
@@ -67,6 +68,7 @@ class EstlcamNCValidator:
         self.maximum_feed = maximum_feed
         self.allow_arcs = allow_arcs
         self.allow_spindle_words = allow_spindle_words
+        self.require_full_position = require_full_position
 
     @staticmethod
     def _parse_finite_number(token: str) -> float:
@@ -189,6 +191,11 @@ class EstlcamNCValidator:
             axes = [axis for axis in ("X", "Y", "Z") if axis in words]
             if not axes:
                 report.errors.append(f"line {line_no}: motion requires at least one XYZ coordinate")
+                continue
+            if self.require_full_position and not position and set(axes) != {"X", "Y", "Z"}:
+                report.errors.append(
+                    f"line {line_no}: initial position must establish X, Y, and Z explicitly"
+                )
                 continue
 
             line_position = dict(position)
