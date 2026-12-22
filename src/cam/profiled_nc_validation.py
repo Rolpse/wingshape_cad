@@ -53,6 +53,7 @@ def build_validator_from_profile(
         maximum_feed=maximum_feed,
         allow_arcs=False,
         allow_spindle_words=False,
+        require_full_position=True,
     )
 
 
