@@ -98,12 +98,12 @@ class EstlcamNCValidatorTests(unittest.TestCase):
             maximum_feed=500,
             require_full_position=True,
         )
-        partial = bounded.validate("G00 X0 Y0\\nG01 X10 Y10 Z0 F250")
+        partial = bounded.validate("G00 X0 Y0\nG01 X10 Y10 Z0 F250")
         self.assertFalse(partial.ok)
         self.assertTrue(any("initial position must establish X, Y, and Z" in e
                             for e in partial.errors))
 
-        complete = bounded.validate("G00 X0 Y0 Z0\\nG01 X10 Y10 Z0 F250")
+        complete = bounded.validate("G00 X0 Y0 Z0\nG01 X10 Y10 Z0 F250")
         self.assertTrue(complete.ok, complete.errors)
 
     def test_rejects_empty_program(self):
