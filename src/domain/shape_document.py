@@ -398,10 +398,13 @@ def validate_document(document: dict[str, Any], *, use_json_schema: bool = True)
                 if not isinstance(constraint,dict):
                     errors.append("mirror constraint must be an object"); continue
                 cid=constraint.get("id")
-                if not cid: errors.append("mirror constraint missing stable id")
-                elif cid in constraint_ids or cid in entities: errors.append(f"duplicate semantic id {cid!r}")
-                constraint_ids.add(cid)
-                if cid:
+                if not isinstance(cid, str) or not cid:
+                    errors.append("mirror constraint missing stable string id")
+                    cid=None
+                else:
+                    if cid in constraint_ids or cid in entities:
+                        errors.append(f"duplicate semantic id {cid!r}")
+                    constraint_ids.add(cid)
                     mirror_semantic_ids.add(cid)
                 curve_id=constraint.get("curve_id")
                 curve=curve_by_id.get(curve_id)
@@ -439,10 +442,13 @@ def validate_document(document: dict[str, Any], *, use_json_schema: bool = True)
                 for pair in constraint.get("anchor_pairs",[]):
                     if not isinstance(pair,dict): errors.append(f"mirror constraint {cid}: pair must be object"); continue
                     pid=pair.get("id")
-                    if not pid: errors.append(f"mirror constraint {cid}: pair missing stable id")
-                    elif pid in entities or pid in constraint_ids: errors.append(f"duplicate semantic id {pid!r}")
-                    constraint_ids.add(pid)
-                    if pid:
+                    if not isinstance(pid, str) or not pid:
+                        errors.append(f"mirror constraint {cid}: pair missing stable string id")
+                        pid=None
+                    else:
+                        if pid in entities or pid in constraint_ids:
+                            errors.append(f"duplicate semantic id {pid!r}")
+                        constraint_ids.add(pid)
                         mirror_semantic_ids.add(pid)
                     left,right=pair.get("left_anchor_id"),pair.get("right_anchor_id")
                     if left==right: errors.append(f"mirror pair {pid}: partner IDs must differ")
