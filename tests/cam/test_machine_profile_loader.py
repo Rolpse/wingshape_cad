@@ -54,7 +54,32 @@ class MachineProfileLoaderTests(unittest.TestCase):
         with self.assertRaises(MachineProfileError):
             validate_machine_profile(candidate)
 
-    def test_rejects_invalid_json_file(self):
+    def test_rejects_duplicate_top_level_profile_keys(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "duplicate.json"
+            path.write_text('{"schema_version":"1.0.0","schema_version":"1.0.0"}',
+                            encoding="utf-8")
+            with self.assertRaisesRegex(MachineProfileError, "duplicate JSON object key"):
+                load_machine_profile(path)
+
+    def test_rejects_duplicate_nested_profile_keys(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "duplicate-nested.json"
+            path.write_text(
+                '{"machine":{"id":"MOCNC","id":"OTHER"}}',
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(MachineProfileError, "duplicate JSON object key"):
+                load_machine_profile(path)
+
+    def test_rejects_non_standard_json_constants(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "nonstandard.json"
+            path.write_text('{"maximum_feed":NaN}', encoding="utf-8")
+            with self.assertRaisesRegex(MachineProfileError, "non-standard JSON"):
+                load_machine_profile(path)
+
+    def test_invalid_json_file_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "broken.json"
             path.write_text("{", encoding="utf-8")
