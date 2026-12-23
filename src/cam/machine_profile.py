@@ -21,6 +21,31 @@ class MachineProfileError(ValueError):
     """Raised when a machine profile is malformed or unsafe to consume."""
 
 
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Build a JSON object while rejecting duplicate keys at every depth."""
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise MachineProfileError(f"duplicate JSON object key: {key!r}")
+        result[key] = value
+    return result
+
+
+def _load_json_without_duplicate_keys(path: str | Path, *, purpose: str) -> Any:
+    try:
+        return json.loads(
+            Path(path).read_text(encoding="utf-8"),
+            object_pairs_hook=_unique_object,
+            parse_constant=lambda value: (_ for _ in ()).throw(
+                MachineProfileError(f"non-standard JSON numeric constant: {value}")
+            ),
+        )
+    except MachineProfileError:
+        raise
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise MachineProfileError(f"cannot read {purpose}: {exc}") from exc
+
+
 def validate_machine_profile(
     profile: dict[str, Any], *, schema_path: str | Path = DEFAULT_SCHEMA
 ) -> dict[str, Any]:
@@ -28,12 +53,12 @@ def validate_machine_profile(
     if not isinstance(profile, dict):
         raise MachineProfileError("machine profile must be a JSON object")
 
+    schema = _load_json_without_duplicate_keys(schema_path, purpose="machine profile schema")
     try:
-        schema = json.loads(Path(schema_path).read_text(encoding="utf-8"))
         validator = Draft202012Validator(schema)
         errors = sorted(validator.iter_errors(profile), key=lambda error: list(error.path))
-    except (OSError, json.JSONDecodeError, TypeError) as exc:
-        raise MachineProfileError(f"cannot load machine profile schema: {exc}") from exc
+    except (TypeError, ValueError) as exc:
+        raise MachineProfileError(f"invalid machine profile schema: {exc}") from exc
 
     if errors:
         first = errors[0]
@@ -73,8 +98,5 @@ def load_machine_profile(
     path: str | Path, *, schema_path: str | Path = DEFAULT_SCHEMA
 ) -> dict[str, Any]:
     """Read and validate a profile without filling any unknown values."""
-    try:
-        profile = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise MachineProfileError(f"cannot read machine profile: {exc}") from exc
+    profile = _load_json_without_duplicate_keys(path, purpose="machine profile")
     return validate_machine_profile(profile, schema_path=schema_path)
