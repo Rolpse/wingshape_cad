@@ -54,3 +54,14 @@ chance that a narrow between-probe deviation is missed compared with the former
 three-probe check. Accepted intervals satisfy the configured tolerance at those
 15 lateral-grid probe locations; this remains a sampled criterion, not a
 continuous or Hausdorff error certificate.
+
+
+## Rocker curvature continuity diagnostic
+
+The piecewise cubic-Hermite rocker is C1 at shared knots because each knot
+stores one common value and one common dz/dx tangent. It is not necessarily
+C2: adjacent segments can have different one-sided second derivatives.
+LongitudinalProfile.second_derivative_sides(x_mm) reports the exact left and
+right limits at an interior stored knot, in 1/mm. Their difference quantifies
+the second-derivative jump for review; the diagnostic does not alter the
+profile or claim a G2-continuous surface.
