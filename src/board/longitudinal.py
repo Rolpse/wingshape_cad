@@ -99,6 +99,46 @@ class LongitudinalProfile:
             + d2h11 * p1.dz_dx / h
         )
 
+    def second_derivative_sides(self, x_mm: float) -> tuple[float, float]:
+        """Return left/right d²z/dx² limits at an interior profile knot.
+
+        Cubic-Hermite interpolation is C1 by construction, but adjacent
+        segments need not share second derivatives. This reports the exact
+        one-sided limits at a stored interior knot, in 1/mm. It is a G2
+        diagnostic; it does not smooth or modify the profile.
+        """
+        if not math.isfinite(x_mm):
+            raise ValueError("x_mm must be finite")
+        knot_index = next(
+            (index for index in range(1, len(self.points) - 1)
+             if self.points[index].x_mm == x_mm),
+            None,
+        )
+        if knot_index is None:
+            raise ValueError("x_mm must match an interior profile knot")
+
+        def segment_limit(
+            left: LongitudinalProfilePoint,
+            right: LongitudinalProfilePoint,
+            t: float,
+        ) -> float:
+            h = right.x_mm - left.x_mm
+            d2h00 = 12.0 * t - 6.0
+            d2h10 = 6.0 * t - 4.0
+            d2h01 = -12.0 * t + 6.0
+            d2h11 = 6.0 * t - 2.0
+            return (
+                d2h00 * left.z_mm / (h * h)
+                + d2h10 * left.dz_dx / h
+                + d2h01 * right.z_mm / (h * h)
+                + d2h11 * right.dz_dx / h
+            )
+
+        knot = self.points[knot_index]
+        left_limit = segment_limit(self.points[knot_index - 1], knot, 1.0)
+        right_limit = segment_limit(knot, self.points[knot_index + 1], 0.0)
+        return left_limit, right_limit
+
     def curvature(self, x_mm: float) -> float:
         """Return signed-independent planar curvature magnitude in 1/mm."""
         slope = self.derivative(x_mm)
