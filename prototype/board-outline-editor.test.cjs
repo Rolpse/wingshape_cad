@@ -391,18 +391,21 @@ test('JSON import parser accepts a valid exported outline without changing its g
   const parsed = parseInApp(app, data);
   assert.equal(parsed.anchors.length, 6);
   assert.equal(parsed.anchors.map(a => a.id).join('|'), data.anchors.map(a => a.id).join('|'));
-  assert.deepEqual(
-    parsed.anchors.map(a => ({
-      id:a.id, x:canonicalZero(a.x), y:canonicalZero(a.y), ix:canonicalZero(a.ix), iy:canonicalZero(a.iy), ox:canonicalZero(a.ox), oy:canonicalZero(a.oy), mode:a.mode
-    })),
-    data.anchors.map(a => ({
-      id:a.id, x:canonicalZero(a.position[0]), y:canonicalZero(a.position[1]),
-      ix:canonicalZero(a.incoming_handle[0]), iy:canonicalZero(a.incoming_handle[1]),
-      ox:canonicalZero(a.outgoing_handle[0]), oy:canonicalZero(a.outgoing_handle[1]),
-      mode:a.continuity
-    })),
-    'JSON round-trip must preserve every anchor coordinate, both handles, continuity and stable IDs'
-  );
+  const expected = data.anchors.map(a => ({
+    id:a.id, x:canonicalZero(a.position[0]), y:canonicalZero(a.position[1]),
+    ix:canonicalZero(a.incoming_handle[0]), iy:canonicalZero(a.incoming_handle[1]),
+    ox:canonicalZero(a.outgoing_handle[0]), oy:canonicalZero(a.outgoing_handle[1]),
+    mode:a.continuity
+  }));
+  for (let i = 0; i < parsed.anchors.length; i++) {
+    const actual = parsed.anchors[i];
+    const wanted = expected[i];
+    assert.equal(actual.id, wanted.id, `anchor ${i} stable ID`);
+    for (const key of ['x','y','ix','iy','ox','oy']) {
+      assert.equal(canonicalZero(actual[key]), wanted[key], `anchor ${i} ${key}`);
+    }
+    assert.equal(actual.mode, wanted.mode, `anchor ${i} continuity mode`);
+  }
   assertSymmetric(parsed.anchors);
 });
 
