@@ -68,6 +68,29 @@ class LongitudinalProfileTests(unittest.TestCase):
         self.assertAlmostEqual(profile.curvature(0.0), 2.0, places=12)
         self.assertAlmostEqual(profile.second_derivative(5.0), 2.0, places=12)
 
+    def test_second_derivative_sides_reports_g2_jump_at_internal_knot(self):
+        profile = self.profile()
+        left, right = profile.second_derivative_sides(0.0)
+        self.assertTrue(math.isfinite(left))
+        self.assertTrue(math.isfinite(right))
+        self.assertGreater(abs(left - right), 1e-8)
+
+    def test_second_derivative_sides_is_continuous_for_matching_quadratic_segments(self):
+        profile = LongitudinalProfile((
+            LongitudinalProfilePoint(-10.0, 100.0, -20.0),
+            LongitudinalProfilePoint(0.0, 0.0, 0.0),
+            LongitudinalProfilePoint(10.0, 100.0, 20.0),
+        ))
+        left, right = profile.second_derivative_sides(0.0)
+        self.assertAlmostEqual(left, 2.0, places=12)
+        self.assertAlmostEqual(right, 2.0, places=12)
+
+    def test_second_derivative_sides_rejects_non_knot_and_endpoints(self):
+        profile = self.profile()
+        for x in (-800.0, -1.0, 800.0, float("nan"), float("inf")):
+            with self.subTest(x=x), self.assertRaises(ValueError):
+                profile.second_derivative_sides(x)
+
     def test_adaptive_sampling_refines_curved_regions_and_keeps_knots(self):
         profile = LongitudinalProfile((
             LongitudinalProfilePoint(-800.0, 0.0, 0.0),
