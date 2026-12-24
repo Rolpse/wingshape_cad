@@ -139,7 +139,7 @@ class LongitudinalProfile:
         right_limit = segment_limit(knot, self.points[knot_index + 1], 0.0)
         return left_limit, right_limit
 
-    def curvature_jumps(self) -> tuple[tuple[float, float, float, float], ...]:
+    def second_derivative_jumps(self) -> tuple[tuple[float, float, float, float], ...]:
         """Report second-derivative jumps at every interior knot.
 
         Each result is (x_mm, left_d2z_dx2, right_d2z_dx2, abs_jump), with
