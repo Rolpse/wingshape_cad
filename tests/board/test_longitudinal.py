@@ -85,6 +85,38 @@ class LongitudinalProfileTests(unittest.TestCase):
         self.assertAlmostEqual(left, 2.0, places=12)
         self.assertAlmostEqual(right, 2.0, places=12)
 
+    def test_curvature_jumps_reports_all_internal_knots_in_order(self):
+        profile = LongitudinalProfile((
+            LongitudinalProfilePoint(-900.0, 0.0, 0.0),
+            LongitudinalProfilePoint(-200.0, 20.0, 0.01),
+            LongitudinalProfilePoint(300.0, 10.0, -0.02),
+            LongitudinalProfilePoint(900.0, 0.0, 0.0),
+        ))
+        reports = profile.curvature_jumps()
+        self.assertEqual(tuple(report[0] for report in reports), (-200.0, 300.0))
+        for x_mm, left, right, jump in reports:
+            self.assertTrue(math.isfinite(left))
+            self.assertTrue(math.isfinite(right))
+            self.assertAlmostEqual(jump, abs(left - right), places=14)
+            self.assertGreaterEqual(jump, 0.0)
+
+    def test_curvature_jumps_are_zero_for_matching_quadratic_segments(self):
+        profile = LongitudinalProfile((
+            LongitudinalProfilePoint(-10.0, 100.0, -20.0),
+            LongitudinalProfilePoint(0.0, 0.0, 0.0),
+            LongitudinalProfilePoint(10.0, 100.0, 20.0),
+        ))
+        reports = profile.curvature_jumps()
+        self.assertEqual(len(reports), 1)
+        self.assertAlmostEqual(reports[0][3], 0.0, places=12)
+
+    def test_curvature_jumps_is_empty_without_internal_knots(self):
+        profile = LongitudinalProfile((
+            LongitudinalProfilePoint(-10.0, 0.0, 0.0),
+            LongitudinalProfilePoint(10.0, 0.0, 0.0),
+        ))
+        self.assertEqual(profile.curvature_jumps(), ())
+
     def test_second_derivative_sides_rejects_non_knot_and_endpoints(self):
         profile = self.profile()
         for x in (-800.0, -1.0, 800.0, float("nan"), float("inf")):
