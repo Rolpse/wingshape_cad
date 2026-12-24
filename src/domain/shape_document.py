@@ -422,7 +422,14 @@ def validate_document(document: dict[str, Any], *, use_json_schema: bool = True)
                 if constraint.get("axis") != {"type":"board_centerline_y0"}:
                     errors.append(f"mirror constraint {cid}: axis must be board_centerline_y0 (Y=0)")
                 local_center=set()
-                for aid in constraint.get("centerline_anchor_ids",[]):
+                centerline_ids=constraint.get("centerline_anchor_ids",[])
+                if not isinstance(centerline_ids,list):
+                    errors.append(f"mirror constraint {cid}: centerline_anchor_ids must be an array")
+                    centerline_ids=[]
+                for aid in centerline_ids:
+                    if not isinstance(aid,str) or not aid:
+                        errors.append(f"mirror constraint {cid}: centreline anchor reference must be a non-empty string id")
+                        continue
                     if aid not in anchors: errors.append(f"mirror constraint {cid}: missing centreline anchor {aid}")
                     if aid in local_center or aid in centerline_anchors: errors.append(f"mirror constraint {cid}: duplicate centreline anchor {aid}")
                     local_center.add(aid); centerline_anchors.add(aid)
@@ -439,7 +446,11 @@ def validate_document(document: dict[str, Any], *, use_json_schema: bool = True)
                         elif any(abs(vector[1])>1e-9 for vector in vectors):
                             errors.append(f"mirror constraint {cid}: centreline anchor {aid} and handles must lie on Y=0")
                 local_used=set()
-                for pair in constraint.get("anchor_pairs",[]):
+                pairs=constraint.get("anchor_pairs",[])
+                if not isinstance(pairs,list):
+                    errors.append(f"mirror constraint {cid}: anchor_pairs must be an array")
+                    pairs=[]
+                for pair in pairs:
                     if not isinstance(pair,dict): errors.append(f"mirror constraint {cid}: pair must be object"); continue
                     pid=pair.get("id")
                     if not isinstance(pid, str) or not pid:
@@ -451,6 +462,10 @@ def validate_document(document: dict[str, Any], *, use_json_schema: bool = True)
                         constraint_ids.add(pid)
                         mirror_semantic_ids.add(pid)
                     left,right=pair.get("left_anchor_id"),pair.get("right_anchor_id")
+                    valid_partner_ids=all(isinstance(aid,str) and bool(aid) for aid in (left,right))
+                    if not valid_partner_ids:
+                        errors.append(f"mirror pair {pid}: partner references must be non-empty string anchor IDs")
+                        continue
                     if left==right: errors.append(f"mirror pair {pid}: partner IDs must differ")
                     for aid in (left,right):
                         if aid not in anchors: errors.append(f"mirror pair {pid}: missing or stale anchor reference {aid}")
