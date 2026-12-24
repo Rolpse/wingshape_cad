@@ -56,9 +56,13 @@ class ProfiledNCValidationTests(unittest.TestCase):
         profile["maximum_feed"] = 500
 
         validator = build_validator_from_profile(profile)
-        report = validator.validate("G01 X10 F200\nG01 X101 F200")
+        report = validator.validate(
+            "G00 X0 Y0 Z0\nG01 X10 Y0 Z0 F200\nG01 X101 F200"
+        )
         self.assertFalse(report.ok)
-        self.assertEqual(report.final_position, {"X": 10.0})
+        self.assertEqual(
+            report.final_position, {"X": 10.0, "Y": 0.0, "Z": 0.0}
+        )
 
     def test_feed_above_profile_ceiling_is_rejected(self):
         profile = json.loads(json.dumps(self.profile))
