@@ -92,5 +92,37 @@ class MigrationToleranceValidationTests(unittest.TestCase):
             migrate_document_0_1_to_0_2(document, residual_tolerance_mm="0.01")
 
 
+    def test_asymmetric_legacy_outline_is_preserved_without_inferred_constraint(self):
+        document = fixture("surfboard-0.1.json")
+        outline_id = document["board"]["outline_curve_id"]
+        outline = next(curve for curve in document["curves"] if curve["id"] == outline_id)
+        points = [[-120.0, -18.0], [95.0, -24.0], [130.0, 31.0], [-80.0, 22.0]]
+        outline["anchors"] = [
+            {
+                "id": f"asymmetric-legacy-{index}",
+                "position": point,
+                "incoming_handle": point[:],
+                "outgoing_handle": point[:],
+                "continuity": "corner",
+            }
+            for index, point in enumerate(points)
+        ]
+        original_anchors = copy.deepcopy(outline["anchors"])
+
+        migrated = migrate_document_0_1_to_0_2(document)
+
+        migrated_outline = next(
+            curve for curve in migrated["curves"] if curve["id"] == outline_id
+        )
+        self.assertEqual(migrated_outline["anchors"], original_anchors)
+        self.assertEqual(migrated["mirror_constraints"], [])
+        self.assertTrue(
+            any(
+                warning.get("code") == "MIRROR_NOT_INFERRED"
+                for warning in migrated["derived"]["validation"]
+            )
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
