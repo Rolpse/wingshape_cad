@@ -65,3 +65,12 @@ LongitudinalProfile.second_derivative_sides(x_mm) reports the exact left and
 right limits at an interior stored knot, in 1/mm. Their difference quantifies
 the second-derivative jump for review; the diagnostic does not alter the
 profile or claim a G2-continuous surface.
+
+
+## Profile-wide rocker curvature jump report
+
+`LongitudinalProfile.curvature_jumps()` reports every interior Hermite knot in
+increasing X order. Each record contains `x_mm`, the exact left and right
+limits of `d²z/dx²`, and their absolute difference, all derivative quantities
+in 1/mm. A two-point profile returns an empty tuple. This is a diagnostic
+summary only: it does not smooth the rocker or impose C2/G2 continuity.
