@@ -279,6 +279,18 @@ class OutlineEditorAdapterTests(unittest.TestCase):
                     merge_outline_into_shape_document(outline, copy.deepcopy(TEMPLATE))
 
 
+    def test_segment_intersection_classification_is_invariant_under_large_translation(self):
+        offset = 1_000_000_000.0
+        # A proper crossing must remain a crossing after a large world-coordinate
+        # translation; a separated parallel pair must remain disjoint.
+        crossing_a = ((offset, offset), (offset + 1000.0, offset + 1000.0))
+        crossing_b = ((offset, offset + 1000.0), (offset + 1000.0, offset))
+        self.assertTrue(_segments_intersect(*crossing_a, *crossing_b))
+
+        parallel_a = ((offset, offset), (offset + 1000.0, offset))
+        parallel_b = ((offset, offset + 0.01), (offset + 1000.0, offset + 0.01))
+        self.assertFalse(_segments_intersect(*parallel_a, *parallel_b))
+
     def test_collinearity_check_is_invariant_under_large_translation(self):
         # A non-degenerate 400 x 1600 mm rectangle remains non-collinear after
         # translation. Absolute-coordinate-scaled tolerances used to reject it.
