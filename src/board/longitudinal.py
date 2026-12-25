@@ -152,6 +152,92 @@ class LongitudinalProfile:
             reports.append((knot.x_mm, left, right, abs(left - right)))
         return tuple(reports)
 
+    def with_c2_continuity(self) -> "LongitudinalProfile":
+        """Return a profile with C2-continuous Hermite segments.
+
+        Knot X/Z coordinates and the two endpoint tangents are preserved.
+        Interior tangents are solved from equality of the exact one-sided
+        second derivatives at every interior knot. This is a clamped cubic
+        spline construction; it changes interior slopes and does not impose
+        monotonicity or prevent geometric overshoot.
+        """
+        point_count = len(self.points)
+        if point_count == 2:
+            return self
+
+        interior_count = point_count - 2
+        diagonal: list[float] = []
+        upper: list[float] = []
+        rhs: list[float] = []
+
+        for row, point_index in enumerate(range(1, point_count - 1)):
+            previous = self.points[point_index - 1]
+            current = self.points[point_index]
+            following = self.points[point_index + 1]
+            h_left = current.x_mm - previous.x_mm
+            h_right = following.x_mm - current.x_mm
+
+            lower_coefficient = 2.0 / h_left
+            upper_coefficient = 2.0 / h_right
+            diagonal.append(4.0 / h_left + 4.0 / h_right)
+            upper.append(upper_coefficient if row < interior_count - 1 else 0.0)
+
+            value = (
+                6.0 * (current.z_mm - previous.z_mm) / (h_left * h_left)
+                + 6.0 * (current.z_mm - following.z_mm) / (h_right * h_right)
+            )
+            if row == 0:
+                value -= lower_coefficient * self.points[0].dz_dx
+            if row == interior_count - 1:
+                value -= upper_coefficient * self.points[-1].dz_dx
+            rhs.append(value)
+
+        # Thomas algorithm for the strictly diagonally-dominant tridiagonal
+        # system. All off-diagonal entries are positive and the diagonal is
+        # their sum plus a positive margin for positive segment lengths.
+        modified_upper = [0.0] * interior_count
+        modified_rhs = [0.0] * interior_count
+        denominator = diagonal[0]
+        if not math.isfinite(denominator) or denominator <= 0.0:
+            raise ValueError("C2 interpolation is numerically ill-conditioned")
+        modified_upper[0] = upper[0] / denominator
+        modified_rhs[0] = rhs[0] / denominator
+
+        for row in range(1, interior_count):
+            previous_index = row - 1
+            point_index = row + 1
+            h_left = self.points[point_index].x_mm - self.points[point_index - 1].x_mm
+            lower_coefficient = 2.0 / h_left
+            denominator = diagonal[row] - lower_coefficient * modified_upper[previous_index]
+            if not math.isfinite(denominator) or denominator <= 0.0:
+                raise ValueError("C2 interpolation is numerically ill-conditioned")
+            modified_upper[row] = (
+                upper[row] / denominator if row < interior_count - 1 else 0.0
+            )
+            modified_rhs[row] = (
+                rhs[row] - lower_coefficient * modified_rhs[previous_index]
+            ) / denominator
+
+        interior_slopes = [0.0] * interior_count
+        interior_slopes[-1] = modified_rhs[-1]
+        for row in range(interior_count - 2, -1, -1):
+            interior_slopes[row] = (
+                modified_rhs[row] - modified_upper[row] * interior_slopes[row + 1]
+            )
+
+        if not all(math.isfinite(slope) for slope in interior_slopes):
+            raise ValueError("C2 interpolation produced non-finite tangent values")
+
+        slopes = (
+            self.points[0].dz_dx,
+            *interior_slopes,
+            self.points[-1].dz_dx,
+        )
+        return LongitudinalProfile(tuple(
+            LongitudinalProfilePoint(point.x_mm, point.z_mm, slope)
+            for point, slope in zip(self.points, slopes)
+        ))
+
     def curvature(self, x_mm: float) -> float:
         """Return signed-independent planar curvature magnitude in 1/mm."""
         slope = self.derivative(x_mm)
