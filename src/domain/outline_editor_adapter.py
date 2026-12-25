@@ -1,4 +1,4 @@
-"""Import standalone SurfWing outline-editor JSON into Shape Document v0.1.0.
+"""Import standalone SurfWing outline-editor JSON into Shape Document v0.2.0.
 
 The editor stores screen-planform coordinates as (transverse, longitudinal).
 The canonical document stores board planform coordinates as (longitudinal,
@@ -15,7 +15,11 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from src.domain.shape_document import (\n    dumps_document,\n    migrate_document_0_1_to_0_2,\n    validate_shape_document,\n)
+from src.domain.shape_document import (
+    dumps_document,
+    migrate_document_0_1_to_0_2,
+    validate_shape_document,
+)
 
 
 CONTINUITY = {
@@ -439,7 +443,7 @@ def merge_outline_into_shape_document(
     }]
 
     validate_shape_document(result)
-    return result
+    return migrate_document_0_1_to_0_2(result)
 
 
 def main() -> None:
