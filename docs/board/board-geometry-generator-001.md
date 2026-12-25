@@ -74,3 +74,15 @@ increasing X order. Each record contains `x_mm`, the exact left and right
 limits of `d²z/dx²`, and their absolute difference, all derivative quantities
 in 1/mm. A two-point profile returns an empty tuple. This is a diagnostic
 summary only: it does not smooth the rocker or impose C2/G2 continuity.
+
+
+## Optional C2-continuous rocker interpolation
+
+`LongitudinalProfile.with_c2_continuity()` returns a new profile with the
+same knot X/Z values and unchanged nose/tail tangents. It solves the tridiagonal
+system obtained by equating the exact left/right second derivatives at every
+interior Hermite knot. This is a clamped cubic-spline construction and gives
+C2 continuity of the graph `z(x)` at stored knots, subject to floating-point
+rounding. Interior tangents are adjusted; monotonicity and freedom from
+overshoot are not guaranteed. The original profile remains unchanged, and
+callers opt into the new profile explicitly.
