@@ -88,5 +88,25 @@ class EstlcamNCValidatorTests(unittest.TestCase):
         self.assertTrue(report.ok, report.errors)
         self.assertEqual(report.motion_lines, 5)
 
+
+    def test_invalid_motion_does_not_partially_advance_position(self):
+        program = (
+            "G00 X0 Y0 Z5\\n"
+            "G01 X10 Y20 Z0 F500\\n"
+            "G01 X1001 Y30 Z-5 F500"
+        )
+        report = self.validator.validate(program)
+        self.assertFalse(report.ok)
+        self.assertEqual(report.final_position, {"X": 10.0, "Y": 20.0, "Z": 0.0})
+        self.assertEqual(report.motion_lines, 2)
+
+    def test_invalid_feed_does_not_advance_position(self):
+        report = self.validator.validate(
+            "G00 X0 Y0 Z5\\nG01 X10 Y20 Z0 F0"
+        )
+        self.assertFalse(report.ok)
+        self.assertEqual(report.final_position, {"X": 0.0, "Y": 0.0, "Z": 5.0})
+        self.assertEqual(report.motion_lines, 1)
+
 if __name__ == "__main__":
     unittest.main()

@@ -91,6 +91,10 @@ class EstlcamNCValidator:
                 continue
             if not line:
                 continue
+            # A motion block is atomic: invalid words or coordinates must not
+            # partially advance the parser's known position.
+            line_error_count = len(report.errors)
+            candidate_position = dict(position)
             tokens: list[tuple[str, str]] = []
             cursor = 0
             for match in _TOKEN_RE.finditer(line):
@@ -150,11 +154,13 @@ class EstlcamNCValidator:
                 except ValueError:
                     report.errors.append(f"line {line_no}: {axis} coordinate is not finite and representable")
                     continue
-                position[axis] = value
+                candidate_position[axis] = value
                 limit = self.axis_limits.get(axis)
                 if limit and not (limit.minimum <= value <= limit.maximum):
                     report.errors.append(f"line {line_no}: {axis}={value:g} outside configured range [{limit.minimum:g}, {limit.maximum:g}]")
-            report.motion_lines += 1
+            if len(report.errors) == line_error_count:
+                position = candidate_position
+                report.motion_lines += 1
         report.final_position = position
         if self.expected_unit is None:
             report.warnings.append("Units are not encoded by this restricted Estlcam dialect; verify the Estlcam program length-unit setting before simulation.")
