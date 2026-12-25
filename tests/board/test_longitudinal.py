@@ -68,6 +68,49 @@ class LongitudinalProfileTests(unittest.TestCase):
         self.assertAlmostEqual(profile.curvature(0.0), 2.0, places=12)
         self.assertAlmostEqual(profile.second_derivative(5.0), 2.0, places=12)
 
+    def test_c2_interpolation_preserves_knots_and_endpoint_tangents(self):
+        source = LongitudinalProfile((
+            LongitudinalProfilePoint(-900.0, 4.0, -0.015),
+            LongitudinalProfilePoint(-500.0, 18.0, 0.0),
+            LongitudinalProfilePoint(120.0, 7.0, 0.0),
+            LongitudinalProfilePoint(900.0, 11.0, 0.012),
+        ))
+        smoothed = source.with_c2_continuity()
+
+        self.assertEqual(
+            tuple((p.x_mm, p.z_mm) for p in smoothed.points),
+            tuple((p.x_mm, p.z_mm) for p in source.points),
+        )
+        self.assertEqual(smoothed.points[0].dz_dx, source.points[0].dz_dx)
+        self.assertEqual(smoothed.points[-1].dz_dx, source.points[-1].dz_dx)
+        for x_mm, left, right, jump in smoothed.second_derivative_jumps():
+            with self.subTest(x_mm=x_mm):
+                self.assertAlmostEqual(left, right, delta=1e-12)
+                self.assertAlmostEqual(jump, 0.0, delta=1e-12)
+        self.assertTrue(all(math.isfinite(p.dz_dx) for p in smoothed.points))
+
+    def test_c2_interpolation_reproduces_nonuniform_quadratic_exactly(self):
+        source = LongitudinalProfile((
+            LongitudinalProfilePoint(-30.0, 900.0, -60.0),
+            LongitudinalProfilePoint(-7.0, 49.0, 0.0),
+            LongitudinalProfilePoint(11.0, 121.0, 0.0),
+            LongitudinalProfilePoint(40.0, 1600.0, 80.0),
+        ))
+        smoothed = source.with_c2_continuity()
+        for point in smoothed.points:
+            self.assertAlmostEqual(point.dz_dx, 2.0 * point.x_mm, places=10)
+        for x_mm, left, right, jump in smoothed.second_derivative_jumps():
+            self.assertAlmostEqual(left, 2.0, places=10)
+            self.assertAlmostEqual(right, 2.0, places=10)
+            self.assertAlmostEqual(jump, 0.0, places=10)
+
+    def test_c2_interpolation_leaves_two_point_profile_unchanged(self):
+        source = LongitudinalProfile((
+            LongitudinalProfilePoint(-100.0, 5.0, -0.03),
+            LongitudinalProfilePoint(250.0, 12.0, 0.04),
+        ))
+        self.assertIs(source.with_c2_continuity(), source)
+
     def test_second_derivative_sides_reports_g2_jump_at_internal_knot(self):
         profile = self.profile()
         left, right = profile.second_derivative_sides(0.0)
