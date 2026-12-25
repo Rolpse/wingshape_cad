@@ -291,6 +291,22 @@ class OutlineEditorAdapterTests(unittest.TestCase):
         parallel_b = ((offset, offset + 0.01), (offset + 1000.0, offset + 0.01))
         self.assertFalse(_segments_intersect(*parallel_a, *parallel_b))
 
+    def test_long_segments_do_not_create_length_scaled_endpoint_halos(self):
+        # A previous 1e-9 * segment_length bbox tolerance became 1 mm for
+        # 1,000 km segments, falsely treating a 0.5 mm gap as endpoint contact.
+        self.assertFalse(
+            _segments_intersect(
+                (0.0, 0.0), (1_000_000_000.0, 0.0),
+                (1_000_000_000.5, 0.0), (1_000_000_000.5, 1.0),
+            )
+        )
+        self.assertTrue(
+            _segments_intersect(
+                (0.0, 0.0), (1_000_000_000.0, 0.0),
+                (1_000_000_000.0, 0.0), (1_000_000_000.0, 1.0),
+            )
+        )
+
     def test_collinearity_check_is_invariant_under_large_translation(self):
         # A non-degenerate 400 x 1600 mm rectangle remains non-collinear after
         # translation. Absolute-coordinate-scaled tolerances used to reject it.
