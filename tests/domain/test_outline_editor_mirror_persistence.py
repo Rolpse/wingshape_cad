@@ -46,7 +46,9 @@ class OutlineEditorMirrorPersistenceTests(unittest.TestCase):
 
     def test_adapter_keeps_asymmetric_outline_without_inventing_mirror_pairs(self):
         outline = symmetric_outline()
-        outline["anchors"][2]["position"] = [20, 800]
+        outline["anchors"][1]["position"] = [250, 0]
+        outline["anchors"][1]["incoming_handle"] = [250, -500]
+        outline["anchors"][1]["outgoing_handle"] = [250, 500]
         document = merge_outline_into_shape_document(outline, copy.deepcopy(TEMPLATE))
 
         self.assertEqual(document["schema_version"], "0.2.0")
