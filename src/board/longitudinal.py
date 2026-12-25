@@ -184,7 +184,7 @@ class LongitudinalProfile:
 
             value = (
                 6.0 * (current.z_mm - previous.z_mm) / (h_left * h_left)
-                + 6.0 * (current.z_mm - following.z_mm) / (h_right * h_right)
+                - 6.0 * (current.z_mm - following.z_mm) / (h_right * h_right)
             )
             if row == 0:
                 value -= lower_coefficient * self.points[0].dz_dx
