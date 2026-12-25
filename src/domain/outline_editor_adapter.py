@@ -139,30 +139,46 @@ def _on_segment(a, b, p, eps: float) -> bool:
     )
 
 
-def _segments_intersect(a, b, c, d) -> bool:
-    scale = max(
-        1.0,
-        math.dist(a, b),
-        math.dist(c, d),
+def _orientation_roundoff(a, b, c) -> float:
+    """Estimate floating-point error for one translated 2-D orientation test."""
+    abx, aby = b[0] - a[0], b[1] - a[1]
+    acx, acy = c[0] - a[0], c[1] - a[1]
+    determinant_terms = abs(abx * acy) + abs(aby * acx)
+    return 8.0 * math.ulp(1.0) * determinant_terms
+
+
+def _coordinate_roundoff(*points) -> float:
+    """Small bbox slack based on representable world-coordinate spacing."""
+    magnitude = max((abs(value) for point in points for value in point), default=0.0)
+    return max(1e-12, 8.0 * math.ulp(magnitude))
+
+
+def _opposite_signs(first: float, second: float, first_eps: float, second_eps: float) -> bool:
+    return (
+        (first > first_eps and second < -second_eps)
+        or (first < -first_eps and second > second_eps)
     )
-    # Orientation has squared-length units; bounding-box slack has length
-    # units. Keep the tolerances dimensionally consistent so long edges do not
-    # acquire an unnecessarily large endpoint "halo".
-    orientation_eps = 1e-9 * scale * scale
-    coordinate_eps = 1e-9 * scale
+
+
+def _segments_intersect(a, b, c, d) -> bool:
+    # Do not scale geometric tolerances by segment length: for very long
+    # segments that creates a large endpoint halo and false intersections.
+    # Orientation tolerances instead bound arithmetic round-off in each
+    # determinant; bbox slack reflects only the ULP of world coordinates.
     o1, o2 = _orient(a, b, c), _orient(a, b, d)
     o3, o4 = _orient(c, d, a), _orient(c, d, b)
-    if ((o1 > orientation_eps and o2 < -orientation_eps) or (o1 < -orientation_eps and o2 > orientation_eps)) and (
-        (o3 > orientation_eps and o4 < -orientation_eps) or (o3 < -orientation_eps and o4 > orientation_eps)
-    ):
+    e1, e2 = _orientation_roundoff(a, b, c), _orientation_roundoff(a, b, d)
+    e3, e4 = _orientation_roundoff(c, d, a), _orientation_roundoff(c, d, b)
+    coordinate_eps = _coordinate_roundoff(a, b, c, d)
+    if _opposite_signs(o1, o2, e1, e2) and _opposite_signs(o3, o4, e3, e4):
         return True
-    if abs(o1) <= orientation_eps and _on_segment(a, b, c, coordinate_eps):
+    if abs(o1) <= e1 and _on_segment(a, b, c, coordinate_eps):
         return True
-    if abs(o2) <= orientation_eps and _on_segment(a, b, d, coordinate_eps):
+    if abs(o2) <= e2 and _on_segment(a, b, d, coordinate_eps):
         return True
-    if abs(o3) <= orientation_eps and _on_segment(c, d, a, coordinate_eps):
+    if abs(o3) <= e3 and _on_segment(c, d, a, coordinate_eps):
         return True
-    if abs(o4) <= orientation_eps and _on_segment(c, d, b, coordinate_eps):
+    if abs(o4) <= e4 and _on_segment(c, d, b, coordinate_eps):
         return True
     return False
 
