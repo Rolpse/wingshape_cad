@@ -39,8 +39,16 @@ class LongitudinalProfile:
         if len(self.points) < 2:
             raise ValueError("A longitudinal profile requires at least two points")
         for left, right in zip(self.points, self.points[1:]):
-            if right.x_mm <= left.x_mm:
-                raise ValueError("Longitudinal profile x coordinates must be strictly increasing")
+            span_mm = right.x_mm - left.x_mm
+            if not math.isfinite(span_mm) or span_mm <= 0.0:
+                raise ValueError(
+                    "Longitudinal profile x intervals must be finite and strictly increasing"
+                )
+            inverse_span = 1.0 / span_mm
+            if not math.isfinite(inverse_span * inverse_span):
+                raise ValueError(
+                    "Longitudinal profile x interval is too small for stable second derivatives"
+                )
 
     @property
     def start_x_mm(self) -> float:
