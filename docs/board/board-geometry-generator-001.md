@@ -10,3 +10,89 @@ Starter JSON: examples/board/wingfoil-1600x520-starter.json
 Run: python -m src.board.generate_demo build/board-demo examples/board/wingfoil-1600x520-starter.json
 
 Outputs OBJ and STL. Generator checks mesh closure and positive volume; tests cover envelope, watertightness, exports and sampling stability.
+
+
+## Longitudinal rocker integration (prototype)
+
+A board definition may optionally carry a `rocker_profile`. Its knots use
+`x_mm`, `z_mm` and dimensionless `dz_dx`; the profile domain must cover
+the complete station X interval. The profile value is an additive vertical
+offset in millimetres applied to the interpolated station `bottom_z_mm`.
+With no profile, legacy geometry is unchanged. The same offset is applied to
+the nose/tail cap centres. This is a centreline offset shared by the section;
+it is not yet a spatially varying longitudinal surface curvature across Y.
+
+JSON accepts an optional `rocker_profile` array with the same knot fields.
+The current mesh test measures the offset against a no-profile mesh at matching
+ring X coordinates. This is still a triangulated loft prototype, not a NURBS
+surface or a machine-qualified model.
+
+
+## Adaptive longitudinal mesh sampling
+
+A board definition may set `rocker_max_deviation_mm` together with
+`rocker_profile`. The generator unions adaptive profile X samples with the
+regular station samples before evaluating transverse station parameters.
+This increases longitudinal mesh density in curved rocker regions without
+changing transverse perimeter sampling.
+
+For each candidate interval contained in one Hermite segment, the sampler
+forms the cubic difference between the profile and its endpoint chord, then
+evaluates its extrema at the real roots of the quadratic derivative and at the
+interval endpoints. The tolerance therefore bounds the vertical rocker
+centreline chord deviation per accepted interval, up to floating-point
+rounding. It is not a Hausdorff bound for the complete 3D surface and does not
+control transverse-profile or rail interpolation error.
+The setting is optional; when omitted, the previous fixed sampling schedule is
+preserved. Adaptive rocker sampling requires a finite positive tolerance and a
+profile covering the complete board X domain.
+
+
+The section refinement estimator probes each candidate interval at 15 evenly
+spaced interior positions (1/16 through 15/16 of its length). This reduces the
+chance that a narrow between-probe deviation is missed compared with the former
+three-probe check. Accepted intervals satisfy the configured tolerance at those
+15 lateral-grid probe locations; this remains a sampled criterion, not a
+continuous or Hausdorff error certificate.
+
+
+## Rocker curvature continuity diagnostic
+
+The piecewise cubic-Hermite rocker is C1 at shared knots because each knot
+stores one common value and one common dz/dx tangent. It is not necessarily
+C2: adjacent segments can have different one-sided second derivatives.
+LongitudinalProfile.second_derivative_sides(x_mm) reports the exact left and
+right limits at an interior stored knot, in 1/mm. Their difference quantifies
+the second-derivative jump for review; the diagnostic does not alter the
+profile or claim a G2-continuous surface.
+
+
+## Profile-wide rocker second-derivative jump report
+
+`LongitudinalProfile.second_derivative_jumps()` reports every interior Hermite knot in
+increasing X order. Each record contains `x_mm`, the exact left and right
+limits of `d²z/dx²`, and their absolute difference, all derivative quantities
+in 1/mm. A two-point profile returns an empty tuple. This is a diagnostic
+summary only: it does not smooth the rocker or impose C2/G2 continuity.
+
+
+## Optional C2-continuous rocker interpolation
+
+`LongitudinalProfile.with_c2_continuity()` returns a new profile with the
+same knot X/Z values and unchanged nose/tail tangents. It solves the tridiagonal
+system obtained by equating the exact left/right second derivatives at every
+interior Hermite knot. This is a clamped cubic-spline construction and gives
+C2 continuity of the graph `z(x)` at stored knots, subject to floating-point
+rounding. Interior tangents are adjusted; monotonicity and freedom from
+overshoot are not guaranteed. The original profile remains unchanged, and
+callers opt into the new profile explicitly.
+
+
+
+## Longitudinal interval numeric limits
+
+The rocker profile rejects adjacent X coordinates whose subtraction overflows
+or whose reciprocal-square is not representable as a finite floating-point
+value. The latter is required by the analytic second-derivative calculation
+and the clamped C2 tangent solve. This rejects numerically degenerate intervals
+rather than allowing non-finite derivatives to propagate into mesh sampling.

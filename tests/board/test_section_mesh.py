@@ -30,6 +30,49 @@ class SectionLoftMeshTests(unittest.TestCase):
         self.assertTrue(mesh.is_watertight)
         self.assertGreater(mesh.volume_litres, 0)
 
+    def test_rocker_offsets_every_section_mesh_vertex_and_caps(self):
+        from src.board.longitudinal import LongitudinalProfile, LongitudinalProfilePoint
+
+        sections = [
+            section("nose", 0, 180, 70),
+            section("mid", 500, 260, 80),
+            section("tail", 1000, 220, 75),
+        ]
+        profile = LongitudinalProfile((
+            LongitudinalProfilePoint(0, 2, 0.01),
+            LongitudinalProfilePoint(500, 12, 0.0),
+            LongitudinalProfilePoint(1000, 4, -0.01),
+        ))
+        baseline = generate_section_loft_mesh(sections, lateral_samples=12,
+                                               longitudinal_samples_per_interval=3)
+        raised = generate_section_loft_mesh(sections, lateral_samples=12,
+                                             longitudinal_samples_per_interval=3,
+                                             rocker_profile=profile)
+
+        self.assertEqual(len(baseline.vertices), len(raised.vertices))
+        max_error = 0.0
+        for base_vertex, raised_vertex in zip(baseline.vertices, raised.vertices):
+            self.assertAlmostEqual(base_vertex[0], raised_vertex[0], places=12)
+            self.assertAlmostEqual(base_vertex[1], raised_vertex[1], places=12)
+            expected = profile.evaluate(base_vertex[0])
+            max_error = max(max_error, abs((raised_vertex[2] - base_vertex[2]) - expected))
+        self.assertLessEqual(max_error, 1e-10)
+        self.assertTrue(raised.is_watertight)
+        self.assertAlmostEqual(raised.volume_litres, baseline.volume_litres, places=9)
+
+    def test_rocker_profile_must_cover_all_section_positions(self):
+        from src.board.longitudinal import LongitudinalProfile, LongitudinalProfilePoint
+
+        profile = LongitudinalProfile((
+            LongitudinalProfilePoint(100, 0, 0),
+            LongitudinalProfilePoint(900, 0, 0),
+        ))
+        with self.assertRaisesRegex(ValueError, "cover"):
+            generate_section_loft_mesh(
+                [section("nose", 0, 180, 70), section("tail", 1000, 220, 75)],
+                rocker_profile=profile,
+            )
+
     def test_sections_must_be_ordered(self):
         with self.assertRaisesRegex(ValueError, "increasing"):
             generate_section_loft_mesh([section("b", 10, 200, 80), section("a", 0, 200, 80)])
