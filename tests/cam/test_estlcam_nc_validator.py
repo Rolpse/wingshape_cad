@@ -51,6 +51,34 @@ class EstlcamNCValidatorTests(unittest.TestCase):
             with self.subTest(feed=feed):
                 self.assertFalse(self.validator.validate(f"G01 X10 Y0 Z0 {feed}").ok)
 
+
+    def test_rejects_non_ascii_digits_in_nc_words(self):
+        for line in ("G01 X١ Y0 Z0", "G01 X0 Y0 Z0 F١٠٠"):
+            with self.subTest(line=line):
+                self.assertFalse(self.validator.validate(line).ok)
+
+    def test_rejects_decimal_or_signed_line_numbers(self):
+        for line in ("N1.0 G00 X0", "N+10 G00 X0", "N-1 G00 X0"):
+            with self.subTest(line=line):
+                report = self.validator.validate(line)
+                self.assertFalse(report.ok)
+                self.assertTrue(any("line number N must be an integer" in e for e in report.errors))
+
+    def test_rejects_numeric_overflow_in_feed_and_coordinates(self):
+        for line in ("G01 X0 Y0 Z0 F" + "9" * 400,
+                     "G00 X" + "9" * 400 + " Y0 Z0"):
+            with self.subTest(line=line):
+                self.assertFalse(self.validator.validate(line).ok)
+
+    def test_rejects_numeric_underflow_in_feed_and_coordinates(self):
+        tiny_nonzero = "0." + "0" * 400 + "1"
+        for line in (f"G01 X0 Y0 Z0 F{tiny_nonzero}",
+                     f"G00 X{tiny_nonzero} Y0 Z0"):
+            with self.subTest(line=line):
+                report = self.validator.validate(line)
+                self.assertFalse(report.ok)
+                self.assertTrue(any("representable" in error for error in report.errors))
+
     def test_rejects_empty_program(self):
         self.assertFalse(self.validator.validate("  \n ").ok)
 
@@ -59,6 +87,26 @@ class EstlcamNCValidatorTests(unittest.TestCase):
         report = self.validator.validate(fixture.read_text(encoding="utf-8"))
         self.assertTrue(report.ok, report.errors)
         self.assertEqual(report.motion_lines, 5)
+
+
+    def test_invalid_motion_does_not_partially_advance_position(self):
+        program = (
+            "G00 X0 Y0 Z5\n"
+            "G01 X10 Y20 Z0 F500\n"
+            "G01 X1001 Y30 Z-5 F500"
+        )
+        report = self.validator.validate(program)
+        self.assertFalse(report.ok)
+        self.assertEqual(report.final_position, {"X": 10.0, "Y": 20.0, "Z": 0.0})
+        self.assertEqual(report.motion_lines, 2)
+
+    def test_invalid_feed_does_not_advance_position(self):
+        report = self.validator.validate(
+            "G00 X0 Y0 Z5\nG01 X10 Y20 Z0 F0"
+        )
+        self.assertFalse(report.ok)
+        self.assertEqual(report.final_position, {"X": 0.0, "Y": 0.0, "Z": 5.0})
+        self.assertEqual(report.motion_lines, 1)
 
 if __name__ == "__main__":
     unittest.main()

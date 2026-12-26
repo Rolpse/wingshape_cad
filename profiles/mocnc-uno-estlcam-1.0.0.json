@@ -1,0 +1,33 @@
+{
+  "schema_version": "1.0.0",
+  "machine": {
+    "name": "MOCNC",
+    "kinematics": "cartesian",
+    "axes": ["X", "Y", "Z"]
+  },
+  "controller": {
+    "board": "Arduino UNO",
+    "software": "Estlcam",
+    "version": null
+  },
+  "units": {
+    "linear": null,
+    "feed": null
+  },
+  "travel": {
+    "X": {"minimum": null, "maximum": null},
+    "Y": {"minimum": null, "maximum": null},
+    "Z": {"minimum": null, "maximum": null}
+  },
+  "maximum_feed": null,
+  "spindle": {
+    "maximum_rpm": null,
+    "output_enabled": false
+  },
+  "calibration": {
+    "steps_per_mm": {"X": null, "Y": null, "Z": null},
+    "work_zero_verified": false,
+    "axis_squareness_verified": false
+  },
+  "operator_release_required": true
+}
