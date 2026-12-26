@@ -86,3 +86,13 @@ C2 continuity of the graph `z(x)` at stored knots, subject to floating-point
 rounding. Interior tangents are adjusted; monotonicity and freedom from
 overshoot are not guaranteed. The original profile remains unchanged, and
 callers opt into the new profile explicitly.
+
+
+
+## Longitudinal interval numeric limits
+
+The rocker profile rejects adjacent X coordinates whose subtraction overflows
+or whose reciprocal-square is not representable as a finite floating-point
+value. The latter is required by the analytic second-derivative calculation
+and the clamped C2 tangent solve. This rejects numerically degenerate intervals
+rather than allowing non-finite derivatives to propagate into mesh sampling.
