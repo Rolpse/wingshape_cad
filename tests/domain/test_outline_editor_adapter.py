@@ -307,6 +307,40 @@ class OutlineEditorAdapterTests(unittest.TestCase):
             )
         )
 
+    def test_segment_intersection_is_invariant_under_endpoint_order_and_segment_order(self):
+        offset = 1_000_000_000.0
+        cases = [
+            (
+                ((offset, offset), (offset + 1000.0, offset + 1000.0)),
+                ((offset, offset + 1000.0), (offset + 1000.0, offset)),
+                True,
+            ),
+            (((0.0, 0.0), (10.0, 0.0)), ((10.0, 0.0), (10.0, 10.0)), True),
+            (((0.0, 0.0), (10.0, 0.0)), ((5.0, 0.0), (15.0, 0.0)), True),
+            (
+                ((0.0, 0.0), (1_000_000_000.0, 0.0)),
+                ((1_000_000_000.5, 0.0), (1_000_000_000.5, 1.0)),
+                False,
+            ),
+            (
+                ((offset, offset), (offset + 1000.0, offset)),
+                ((offset, offset + 0.01), (offset + 1000.0, offset + 0.01)),
+                False,
+            ),
+        ]
+        for first, second, expected in cases:
+            a, b = first
+            c, d = second
+            variants = (
+                (a, b, c, d), (b, a, c, d),
+                (a, b, d, c), (b, a, d, c),
+                (c, d, a, b), (d, c, a, b),
+                (c, d, b, a), (d, c, b, a),
+            )
+            for variant in variants:
+                with self.subTest(expected=expected, segments=variant):
+                    self.assertIs(_segments_intersect(*variant), expected)
+
     def test_collinearity_check_is_invariant_under_large_translation(self):
         # A non-degenerate 400 x 1600 mm rectangle remains non-collinear after
         # translation. Absolute-coordinate-scaled tolerances used to reject it.
