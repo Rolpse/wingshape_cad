@@ -41,6 +41,29 @@ class LongitudinalProfileTests(unittest.TestCase):
         self.assertAlmostEqual(profile.evaluate(-100.0), 4.0)
         self.assertAlmostEqual(profile.derivative(-100.0), 0.01)
 
+    def test_rejects_x_intervals_that_overflow_or_underflow_derivative_arithmetic(self):
+        for points in (
+            (
+                LongitudinalProfilePoint(-1.0e308, 0.0, 0.0),
+                LongitudinalProfilePoint(1.0e308, 0.0, 0.0),
+            ),
+            (
+                LongitudinalProfilePoint(0.0, 0.0, 0.0),
+                LongitudinalProfilePoint(1.0e-200, 0.0, 0.0),
+            ),
+        ):
+            with self.subTest(points=points), self.assertRaisesRegex(ValueError, "interval"):
+                LongitudinalProfile(points)
+
+    def test_accepts_large_but_numerically_representable_x_interval(self):
+        profile = LongitudinalProfile((
+            LongitudinalProfilePoint(-1.0e150, 0.0, 0.0),
+            LongitudinalProfilePoint(1.0e150, 0.0, 0.0),
+        ))
+        self.assertEqual(profile.evaluate(0.0), 0.0)
+        self.assertEqual(profile.derivative(0.0), 0.0)
+        self.assertTrue(math.isfinite(profile.second_derivative(0.0)))
+
     def test_rejects_duplicate_or_reversed_x(self):
         with self.assertRaisesRegex(ValueError, "strictly increasing"):
             LongitudinalProfile((
