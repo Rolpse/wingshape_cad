@@ -8,71 +8,37 @@
   "properties": {
     "schema_version": {"const": "1.0.0"},
     "machine": {
-      "type": "object",
-      "additionalProperties": false,
+      "type": "object", "additionalProperties": false,
       "required": ["name", "kinematics", "axes"],
-      "properties": {
-        "name": {"const": "MOCNC"},
-        "kinematics": {"const": "cartesian"},
-        "axes": {"const": ["X", "Y", "Z"]}
-      }
+      "properties": {"name": {"const": "MOCNC"}, "kinematics": {"const": "cartesian"}, "axes": {"const": ["X", "Y", "Z"]}}
     },
     "controller": {
-      "type": "object",
-      "additionalProperties": false,
+      "type": "object", "additionalProperties": false,
       "required": ["board", "software", "version"],
-      "properties": {
-        "board": {"const": "Arduino UNO"},
-        "software": {"const": "Estlcam"},
-        "version": {"type": ["string", "null"]}
-      }
+      "properties": {"board": {"const": "Arduino UNO"}, "software": {"const": "Estlcam"}, "version": {"type": ["string", "null"]}}
     },
     "units": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["linear", "feed"],
-      "properties": {
-        "linear": {"enum": ["mm", "inch", null]},
-        "feed": {"enum": ["mm/min", "inch/min", null]}
-      }
+      "type": "object", "additionalProperties": false, "required": ["linear", "feed"],
+      "properties": {"linear": {"enum": ["mm", "inch", null]}, "feed": {"enum": ["mm/min", "inch/min", null]}}
     },
     "travel": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["X", "Y", "Z"],
-      "properties": {
-        "X": {"$ref": "#/$defs/axisRange"},
-        "Y": {"$ref": "#/$defs/axisRange"},
-        "Z": {"$ref": "#/$defs/axisRange"}
-      }
+      "type": "object", "additionalProperties": false, "required": ["X", "Y", "Z"],
+      "properties": {"X": {"$ref": "#/$defs/axisRange"}, "Y": {"$ref": "#/$defs/axisRange"}, "Z": {"$ref": "#/$defs/axisRange"}}
     },
     "maximum_feed": {"type": ["number", "null"], "exclusiveMinimum": 0},
     "spindle": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["maximum_rpm", "output_enabled"],
-      "properties": {
-        "maximum_rpm": {"type": ["number", "null"], "exclusiveMinimum": 0},
-        "output_enabled": {"const": false}
-      }
+      "type": "object", "additionalProperties": false, "required": ["maximum_rpm", "output_enabled"],
+      "properties": {"maximum_rpm": {"type": ["number", "null"], "exclusiveMinimum": 0}, "output_enabled": {"const": false}}
     },
     "calibration": {
-      "type": "object",
-      "additionalProperties": false,
+      "type": "object", "additionalProperties": false,
       "required": ["steps_per_mm", "work_zero_verified", "axis_squareness_verified"],
       "properties": {
         "steps_per_mm": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["X", "Y", "Z"],
-          "properties": {
-            "X": {"type": ["number", "null"], "exclusiveMinimum": 0},
-            "Y": {"type": ["number", "null"], "exclusiveMinimum": 0},
-            "Z": {"type": ["number", "null"], "exclusiveMinimum": 0}
-          }
+          "type": "object", "additionalProperties": false, "required": ["X", "Y", "Z"],
+          "properties": {"X": {"type": ["number", "null"], "exclusiveMinimum": 0}, "Y": {"type": ["number", "null"], "exclusiveMinimum": 0}, "Z": {"type": ["number", "null"], "exclusiveMinimum": 0}}
         },
-        "work_zero_verified": {"const": false},
-        "axis_squareness_verified": {"const": false}
+        "work_zero_verified": {"const": false}, "axis_squareness_verified": {"const": false}
       }
     },
     "operator_release_required": {"const": true}
@@ -82,13 +48,10 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["minimum", "maximum"],
+      "properties": {"minimum": {}, "maximum": {}},
       "oneOf": [
-        {
-          "properties": {"minimum": {"type": "null"}, "maximum": {"type": "null"}}
-        },
-        {
-          "properties": {"minimum": {"type": "number"}, "maximum": {"type": "number"}}
-        }
+        {"properties": {"minimum": {"type": "null"}, "maximum": {"type": "null"}}},
+        {"properties": {"minimum": {"type": "number"}, "maximum": {"type": "number"}}}
       ]
     }
   }
