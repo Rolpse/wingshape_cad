@@ -6,6 +6,7 @@ anchor IDs, so references are translated explicitly, never by array position.
 from __future__ import annotations
 
 import copy
+import uuid
 from typing import Any
 
 from src.domain.shape_document import validate_shape_document
