@@ -14,7 +14,7 @@ import re
 from typing import Mapping
 
 
-_NUMBER = r"[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)"
+_NUMBER = r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)"
 _TOKEN_RE = re.compile(rf"([A-Za-z])({_NUMBER})")
 _ALLOWED_WORDS = {"N", "G", "X", "Y", "Z", "F", "S"}
 _SUPPORTED_MOTION = {"0", "00", "1", "01"}
