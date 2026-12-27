@@ -4,7 +4,10 @@ import unittest
 import uuid
 from pathlib import Path
 
-from src.domain.editor_mirror_constraints import apply_editor_mirror_constraints
+from src.domain.editor_mirror_constraints import (
+    apply_editor_mirror_constraints,
+    merge_outline_with_editor_mirror_constraints,
+)
 from src.domain.outline_editor_adapter import merge_outline_into_shape_document
 from src.domain.shape_document import dumps_document, loads_document
 
@@ -79,6 +82,35 @@ class EditorMirrorConstraintTranslationTests(unittest.TestCase):
         records[0]["axis"] = {"type": "board_centerline_x0"}
         with self.assertRaisesRegex(ValueError, "axis must be board_centerline_y0"):
             apply_editor_mirror_constraints(document, records, ids, document["board"]["outline_curve_id"])
+
+
+    def test_outline_import_preserves_explicit_editor_constraint_and_pair_ids(self):
+        outline = _outline()
+        outline["mirror_constraints"] = [{
+            "id": "browser-constraint-stable",
+            "enabled": True,
+            "revision": 12,
+            "axis": {"type": "board_centerline_y0"},
+            "centerline_anchor_ids": ["nose", "tail"],
+            "anchor_pairs": [{
+                "id": "browser-pair-stable",
+                "left_anchor_id": "port",
+                "right_anchor_id": "starboard",
+            }],
+        }]
+        imported = merge_outline_with_editor_mirror_constraints(
+            outline, copy.deepcopy(TEMPLATE)
+        )
+        constraint = imported["mirror_constraints"][0]
+        self.assertEqual(constraint["id"], "browser-constraint-stable")
+        self.assertEqual(constraint["revision"], 12)
+        self.assertEqual(constraint["anchor_pairs"][0]["id"], "browser-pair-stable")
+        self.assertEqual(
+            constraint["centerline_anchor_ids"],
+            [_anchor_id_map()["nose"], _anchor_id_map()["tail"]],
+        )
+        loaded = loads_document(dumps_document(imported))
+        self.assertEqual(loaded["mirror_constraints"], imported["mirror_constraints"])
 
 
 if __name__ == "__main__":
