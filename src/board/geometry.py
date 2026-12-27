@@ -56,8 +56,14 @@ class BoardDefinition:
             raise ValueError("Stations must be strictly ordered from nose to tail")
         if self.stations[0].width_mm != 0 or self.stations[-1].width_mm != 0:
             raise ValueError("First and last stations must be zero-width nose/tail tips")
+        if (isinstance(self.perimeter_samples, bool)
+                or not isinstance(self.perimeter_samples, int)):
+            raise ValueError("perimeter_samples must be an integer")
         if self.perimeter_samples < 12 or self.perimeter_samples % 4:
             raise ValueError("perimeter_samples must be >=12 and divisible by 4")
+        if (isinstance(self.longitudinal_samples_per_interval, bool)
+                or not isinstance(self.longitudinal_samples_per_interval, int)):
+            raise ValueError("longitudinal_samples_per_interval must be an integer")
         if self.longitudinal_samples_per_interval < 1:
             raise ValueError("longitudinal_samples_per_interval must be >=1")
         if self.rocker_profile is not None:
