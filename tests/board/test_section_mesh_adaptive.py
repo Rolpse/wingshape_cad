@@ -124,6 +124,17 @@ class AdaptiveSectionLoftTests(unittest.TestCase):
         self.assertTrue(mesh.is_watertight)
         self.assertGreater(mesh.signed_volume_mm3(), 0.0)
 
+    def test_sampling_counts_must_be_integers_not_booleans(self):
+        for lateral, longitudinal in (
+            (12.5, 1), (True, 1), (12, 1.5), (12, True),
+        ):
+            with self.subTest(lateral=lateral, longitudinal=longitudinal):
+                with self.assertRaisesRegex(ValueError, "integer"):
+                    generate_section_loft_mesh(
+                        self.sections(), lateral_samples=lateral,
+                        longitudinal_samples_per_interval=longitudinal,
+                    )
+
     def test_section_adaptive_tolerance_must_be_finite_and_positive(self):
         for tolerance in (0.0, -0.1, float("nan"), float("inf")):
             with self.subTest(tolerance=tolerance), self.assertRaisesRegex(
