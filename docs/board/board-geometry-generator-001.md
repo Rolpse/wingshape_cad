@@ -96,3 +96,8 @@ or whose reciprocal-square is not representable as a finite floating-point
 value. The latter is required by the analytic second-derivative calculation
 and the clamped C2 tangent solve. This rejects numerically degenerate intervals
 rather than allowing non-finite derivatives to propagate into mesh sampling.
+
+
+## Sampling argument validation
+
+Both the station-based board generator and analytic section loft require integer sampling counts. Boolean values are rejected explicitly even though Python treats True as an integer subclass. Fractional counts are rejected at construction or entry validation rather than leaking a TypeError from range() inside mesh generation. This keeps invalid sampling configuration failures deterministic and local to the public API boundary.
