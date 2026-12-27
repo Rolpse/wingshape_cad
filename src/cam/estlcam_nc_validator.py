@@ -14,7 +14,7 @@ import re
 from typing import Mapping
 
 
-_NUMBER = r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)"
+_NUMBER = r"[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)"
 _TOKEN_RE = re.compile(rf"([A-Za-z])({_NUMBER})")
 _ALLOWED_WORDS = {"N", "G", "X", "Y", "Z", "F", "S"}
 _SUPPORTED_MOTION = {"0", "00", "1", "01"}
@@ -72,9 +72,31 @@ class EstlcamNCValidator:
 
     @staticmethod
     def _strip_comment(line: str) -> str:
-        if line.count("(") != line.count(")") or line.count("(") > 1:
+        """Remove parenthesized and semicolon comments without parsing comment text.
+
+        A semicolon starts a line comment only outside a parenthesized comment.
+        Nested and unmatched parentheses remain errors in executable text.
+        """
+        executable: list[str] = []
+        in_comment = False
+        for char in line:
+            if in_comment:
+                if char == ")":
+                    in_comment = False
+                elif char == "(":
+                    raise ValueError("malformed or nested parenthesized comment")
+                continue
+            if char == ";":
+                break
+            if char == "(":
+                in_comment = True
+                continue
+            if char == ")":
+                raise ValueError("malformed or nested parenthesized comment")
+            executable.append(char)
+        if in_comment:
             raise ValueError("malformed or nested parenthesized comment")
-        return re.sub(r"\([^()]*\)", "", line).strip()
+        return "".join(executable).strip()
 
     def validate(self, program: str) -> ValidationReport:
         report = ValidationReport()

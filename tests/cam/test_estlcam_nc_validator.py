@@ -8,17 +8,36 @@ class EstlcamNCValidatorTests(unittest.TestCase):
             "X": AxisLimit(0, 1000), "Y": AxisLimit(0, 500), "Z": AxisLimit(-100, 100)})
 
     def test_accepts_explicit_linear_xyz_moves(self):
-        report = self.validator.validate("G00 X0 Y0 Z10\nG01 X250 Y30 Z-2 F1200")
+        report = self.validator.validate("G00 X0 Y0 Z10\\nG01 X250 Y30 Z-2 F1200")
         self.assertTrue(report.ok, report.errors)
         self.assertEqual(report.motion_lines, 2)
         self.assertEqual(report.final_position, {"X": 250.0, "Y": 30.0, "Z": -2.0})
 
     def test_accepts_parenthesized_comment_and_line_number(self):
-        report = self.validator.validate("(safe start)\nN10 G00 X0 Y0 Z5")
+        report = self.validator.validate("(safe start)\\nN10 G00 X0 Y0 Z5")
         self.assertTrue(report.ok, report.errors)
 
+    def test_accepts_semicolon_line_comments(self):
+        report = self.validator.validate(
+            "G00 X0 Y0 Z5 ; rapid positioning\\n"
+            "G01 X10 Y10 Z0 F250 ; linear move"
+        )
+        self.assertTrue(report.ok, report.errors)
+        self.assertEqual(report.motion_lines, 2)
+        self.assertEqual(report.final_position, {"X": 10.0, "Y": 10.0, "Z": 0.0})
+
+    def test_semicolon_inside_parenthesized_comment_is_not_a_line_comment(self):
+        report = self.validator.validate("G00 X0 Y0 Z5 (setup; safe start)\\nG01 X10 Y10 Z0 F250")
+        self.assertTrue(report.ok, report.errors)
+        self.assertEqual(report.motion_lines, 2)
+
+    def test_rejects_unmatched_parenthesis_before_semicolon(self):
+        report = self.validator.validate("G00 X0 Y0 Z5 (unfinished ; comment")
+        self.assertFalse(report.ok)
+        self.assertTrue(any("parenthesized comment" in error for error in report.errors))
+
     def test_rejects_implicit_modal_motion(self):
-        report = self.validator.validate("G00 X0 Y0 Z5\nX10 Y10")
+        report = self.validator.validate("G00 X0 Y0 Z5\\nX10 Y10")
         self.assertFalse(report.ok)
         self.assertTrue(any("explicit G00 or G01" in e for e in report.errors))
 
@@ -51,7 +70,6 @@ class EstlcamNCValidatorTests(unittest.TestCase):
             with self.subTest(feed=feed):
                 self.assertFalse(self.validator.validate(f"G01 X10 Y0 Z0 {feed}").ok)
 
-
     def test_rejects_non_ascii_digits_in_nc_words(self):
         for line in ("G01 X١ Y0 Z0", "G01 X0 Y0 Z0 F١٠٠"):
             with self.subTest(line=line):
@@ -80,7 +98,7 @@ class EstlcamNCValidatorTests(unittest.TestCase):
                 self.assertTrue(any("representable" in error for error in report.errors))
 
     def test_rejects_empty_program(self):
-        self.assertFalse(self.validator.validate("  \n ").ok)
+        self.assertFalse(self.validator.validate("  \\n ").ok)
 
     def test_synthetic_smoke_fixture_parses(self):
         fixture = Path(__file__).parent / "fixtures" / "linear_xyz_smoke.nc"
@@ -88,11 +106,10 @@ class EstlcamNCValidatorTests(unittest.TestCase):
         self.assertTrue(report.ok, report.errors)
         self.assertEqual(report.motion_lines, 5)
 
-
     def test_invalid_motion_does_not_partially_advance_position(self):
         program = (
-            "G00 X0 Y0 Z5\n"
-            "G01 X10 Y20 Z0 F500\n"
+            "G00 X0 Y0 Z5\\n"
+            "G01 X10 Y20 Z0 F500\\n"
             "G01 X1001 Y30 Z-5 F500"
         )
         report = self.validator.validate(program)
@@ -102,7 +119,7 @@ class EstlcamNCValidatorTests(unittest.TestCase):
 
     def test_invalid_feed_does_not_advance_position(self):
         report = self.validator.validate(
-            "G00 X0 Y0 Z5\nG01 X10 Y20 Z0 F0"
+            "G00 X0 Y0 Z5\\nG01 X10 Y20 Z0 F0"
         )
         self.assertFalse(report.ok)
         self.assertEqual(report.final_position, {"X": 0.0, "Y": 0.0, "Z": 5.0})
