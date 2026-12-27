@@ -219,6 +219,19 @@ class BoardGeometryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 load_board_definition(path)
 
+    def test_sampling_counts_must_be_integers_not_booleans(self):
+        default = default_board_definition()
+        for perimeter, longitudinal in (
+            (12.5, 4), (True, 4), (48, 1.5), (48, True),
+        ):
+            with self.subTest(perimeter=perimeter, longitudinal=longitudinal):
+                with self.assertRaisesRegex(ValueError, "integer"):
+                    BoardDefinition(
+                        default.name, default.stations,
+                        perimeter_samples=perimeter,
+                        longitudinal_samples_per_interval=longitudinal,
+                    )
+
     def test_invalid_station_order_rejected(self):
         with self.assertRaises(ValueError):
             BoardDefinition("bad", (
