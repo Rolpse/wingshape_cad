@@ -102,3 +102,45 @@ def apply_editor_mirror_constraints(
     result["mirror_constraints"] = translated
     validate_shape_document(result)
     return result
+
+
+
+def merge_outline_with_editor_mirror_constraints(
+    outline_document: dict[str, Any],
+    template_document: dict[str, Any],
+) -> dict[str, Any]:
+    """Import an outline and preserve explicit editor mirror records when present.
+
+    Older editor exports without mirror_constraints keep conservative migration.
+    Explicit records take precedence over inferred records and are translated
+    through the adapter's deterministic anchor-ID mapping.
+    """
+    from src.domain.outline_editor_adapter import merge_outline_into_shape_document
+
+    result = merge_outline_into_shape_document(outline_document, template_document)
+    if "mirror_constraints" not in outline_document:
+        return result
+
+    raw_anchors = outline_document.get("anchors")
+    if not isinstance(raw_anchors, list):
+        raise ValueError("outline anchors must be an array")
+    anchor_id_map: dict[str, str] = {}
+    for index, anchor in enumerate(raw_anchors):
+        if not isinstance(anchor, dict):
+            raise ValueError(f"outline anchor {index} must be an object")
+        source_id = anchor.get("id")
+        if not isinstance(source_id, str) or not source_id.strip():
+            raise ValueError(f"outline anchor {index} requires a non-empty string id")
+        if source_id in anchor_id_map:
+            raise ValueError(f"duplicate outline anchor id {source_id!r}")
+        anchor_id_map[source_id] = "outline-anchor-" + str(
+            uuid.uuid5(uuid.NAMESPACE_URL, "surfwing-outline:" + source_id)
+        )
+
+    outline_curve_id = result.get("board", {}).get("outline_curve_id")
+    return apply_editor_mirror_constraints(
+        result,
+        outline_document["mirror_constraints"],
+        anchor_id_map,
+        outline_curve_id,
+    )
