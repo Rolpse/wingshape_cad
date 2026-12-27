@@ -66,8 +66,13 @@ def generate_section_loft_mesh(
     """
     if len(sections) < 2:
         raise ValueError("At least two longitudinal sections are required")
+    if isinstance(lateral_samples, bool) or not isinstance(lateral_samples, int):
+        raise ValueError("lateral_samples must be an integer")
     if lateral_samples < 4 or lateral_samples % 2:
         raise ValueError("lateral_samples must be even and >= 4")
+    if (isinstance(longitudinal_samples_per_interval, bool)
+            or not isinstance(longitudinal_samples_per_interval, int)):
+        raise ValueError("longitudinal_samples_per_interval must be an integer")
     if longitudinal_samples_per_interval < 1:
         raise ValueError("longitudinal_samples_per_interval must be >= 1")
     xs = [section.x_mm for section in sections]
