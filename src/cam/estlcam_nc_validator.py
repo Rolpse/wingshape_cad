@@ -49,7 +49,8 @@ class EstlcamNCValidator:
     def __init__(self, *, expected_unit: str | None = None,
                  axis_limits: Mapping[str, AxisLimit] | None = None,
                  maximum_feed: float | None = None,
-                 allow_arcs: bool = False, allow_spindle_words: bool = False) -> None:
+                 allow_arcs: bool = False, allow_spindle_words: bool = False,
+                 require_unit_declaration: bool = False) -> None:
         if expected_unit not in (None, "mm", "inch"):
             raise ValueError("expected_unit must be 'mm', 'inch', or None")
         self.expected_unit = expected_unit
@@ -59,6 +60,7 @@ class EstlcamNCValidator:
         self.maximum_feed = maximum_feed
         self.allow_arcs = allow_arcs
         self.allow_spindle_words = allow_spindle_words
+        self.require_unit_declaration = require_unit_declaration
 
     @staticmethod
     def _parse_finite_number(token: str) -> float:
@@ -101,6 +103,8 @@ class EstlcamNCValidator:
     def validate(self, program: str) -> ValidationReport:
         report = ValidationReport()
         position: dict[str, float] = {}
+        declared_unit: str | None = None
+        motion_started = False
         if not program.strip():
             report.errors.append("NC program is empty")
             return report
@@ -160,11 +164,30 @@ class EstlcamNCValidator:
                 report.errors.append(f"line {line_no}: exactly one explicit G00 or G01 is required per motion line")
                 continue
             g = g_values[0]
+            if g in ("20", "21"):
+                if set(words) - {"G", "N"}:
+                    report.errors.append(f"line {line_no}: G20/G21 unit declaration must not contain motion or parameter words")
+                    continue
+                if motion_started:
+                    report.errors.append(f"line {line_no}: G20/G21 unit declaration must precede all motion")
+                    continue
+                declared = "inch" if g == "20" else "mm"
+                if self.expected_unit is not None and declared != self.expected_unit:
+                    report.errors.append(f"line {line_no}: declared {declared} units conflict with configured {self.expected_unit} profile")
+                    continue
+                if declared_unit is not None and declared_unit != declared:
+                    report.errors.append(f"line {line_no}: conflicting length-unit declarations")
+                    continue
+                declared_unit = declared
+                continue
             if g not in _SUPPORTED_MOTION:
                 if g in ("2", "02", "3", "03") and self.allow_arcs:
                     report.errors.append(f"line {line_no}: arcs are not implemented by this validator yet")
                 else:
                     report.errors.append(f"line {line_no}: unsupported or disabled G-code G{g}")
+                continue
+            if self.require_unit_declaration and declared_unit is None:
+                report.errors.append(f"line {line_no}: explicit G20 or G21 unit declaration is required before motion")
                 continue
             axes = [axis for axis in ("X", "Y", "Z") if axis in words]
             if not axes:
@@ -183,9 +206,10 @@ class EstlcamNCValidator:
             if len(report.errors) == line_error_count:
                 position = candidate_position
                 report.motion_lines += 1
+                motion_started = True
         report.final_position = position
-        if self.expected_unit is None:
-            report.warnings.append("Units are not encoded by this restricted Estlcam dialect; verify the Estlcam program length-unit setting before simulation.")
+        if declared_unit is None:
+            report.warnings.append("No G20/G21 declaration found; verify the Estlcam program length-unit setting before simulation.")
         if set(self.axis_limits) != {"X", "Y", "Z"}:
             report.warnings.append("Full XYZ travel-envelope check is unavailable until all machine limits are measured.")
         if not report.errors:
