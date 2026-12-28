@@ -86,6 +86,30 @@ test('editor script parses and renders the closed outline using cubic segments',
   assert.ok(fill[1].endsWith(' Z'));
 });
 
+test('segment intersection tolerance is independent of segment length and argument order', () => {
+  const app = createHarness();
+  const intersects = (a,b,c,d) => vm.runInContext(
+    'segmentsIntersect('+JSON.stringify(a)+','+JSON.stringify(b)+','+JSON.stringify(c)+','+JSON.stringify(d)+')',
+    app.context
+  );
+  const longA = {x:0,y:0}, longB = {x:1_000_000_000,y:0};
+  const separatedC = {x:1_000_000_000.5,y:0}, separatedD = {x:1_000_000_000.5,y:1};
+  assert.equal(intersects(longA,longB,separatedC,separatedD),false,
+    'a 0.5 mm gap beyond a billion-mm segment must not become an endpoint halo');
+  assert.equal(intersects(longB,longA,separatedD,separatedC),false,
+    'reversing both segments must preserve disjoint classification');
+
+  const offset = 1_000_000_000;
+  const a = {x:offset,y:offset}, b = {x:offset+1000,y:offset+1000};
+  const c = {x:offset,y:offset+1000}, d = {x:offset+1000,y:offset};
+  assert.equal(intersects(a,b,c,d),true,'translated crossing must remain an intersection');
+  assert.equal(intersects(d,c,b,a),true,'reversing segment and endpoint order must preserve crossing');
+
+  const touchingA = {x:0,y:0}, touchingB = {x:1000,y:0};
+  const touchingC = {x:1000,y:0}, touchingD = {x:1000,y:1};
+  assert.equal(intersects(touchingA,touchingB,touchingC,touchingD),true,
+    'exact endpoint contact must remain an intersection');
+});
 test('De Casteljau insertion preserves the selected cubic segment', () => {
   const app = createHarness();
   const original = JSON.parse(JSON.stringify(app.model().anchors));
