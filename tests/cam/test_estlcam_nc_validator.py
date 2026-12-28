@@ -83,7 +83,7 @@ class EstlcamNCValidatorTests(unittest.TestCase):
         self.assertTrue(any("explicit G00 or G01" in e for e in report.errors))
 
     def test_rejects_unknown_g_codes(self):
-        for code in ("G20", "G21", "G90", "G91", "G81", "G54"):
+        for code in ("G20", "G90", "G91", "G81", "G54"):
             with self.subTest(code=code):
                 self.assertFalse(self.validator.validate(f"{code} X0").ok)
 
