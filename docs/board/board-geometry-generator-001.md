@@ -101,3 +101,13 @@ rather than allowing non-finite derivatives to propagate into mesh sampling.
 ## Sampling argument validation
 
 Both the station-based board generator and analytic section loft require integer sampling counts. Boolean values are rejected explicitly even though Python treats True as an integer subclass. Fractional counts are rejected at construction or entry validation rather than leaking a TypeError from range() inside mesh generation. This keeps invalid sampling configuration failures deterministic and local to the public API boundary.
+
+
+## JSON sampling count validation
+
+The JSON loader validates `perimeter_samples` and
+`longitudinal_samples_per_interval` as integer values before constructing a
+`BoardDefinition`. It does not coerce fractional values or JSON booleans with
+`int()`: Python treats booleans as integers, and coercion would otherwise
+silently turn `12.5` into `12` or `true` into `1`. Invalid values fail
+with a field-specific `ValueError` at the input boundary.
