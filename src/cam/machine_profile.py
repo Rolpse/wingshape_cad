@@ -111,4 +111,5 @@ def build_profile_validator(profile: dict[str, Any]) -> EstlcamNCValidator:
         maximum_feed=maximum_feed,
         allow_arcs=False,
         allow_spindle_words=False,
+        require_unit_declaration=True,
     )
