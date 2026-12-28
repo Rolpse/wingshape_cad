@@ -36,6 +36,47 @@ class EstlcamNCValidatorTests(unittest.TestCase):
         self.assertFalse(report.ok)
         self.assertTrue(any("parenthesized comment" in error for error in report.errors))
 
+    def test_accepts_matching_explicit_metric_unit_declaration(self):
+        report = self.validator.validate("G21\nG00 X0 Y0 Z5\nG01 X10 Y10 Z0 F250")
+        self.assertTrue(report.ok, report.errors)
+        self.assertEqual(report.motion_lines, 2)
+
+    def test_accepts_matching_explicit_inch_unit_declaration(self):
+        validator = EstlcamNCValidator(expected_unit="inch")
+        report = validator.validate("G20\nG00 X0 Y0 Z0\nG01 X1 Y1 Z0 F10")
+        self.assertTrue(report.ok, report.errors)
+
+    def test_rejects_unit_declaration_conflicting_with_profile(self):
+        report = self.validator.validate("G20\nG00 X0 Y0 Z5")
+        self.assertFalse(report.ok)
+        self.assertTrue(any("conflict" in error for error in report.errors))
+
+    def test_rejects_unit_declaration_after_motion(self):
+        report = self.validator.validate("G21\nG00 X0 Y0 Z5\nG20")
+        self.assertFalse(report.ok)
+        self.assertTrue(any("must precede" in error for error in report.errors))
+
+    def test_rejects_unit_declaration_with_motion_words(self):
+        report = self.validator.validate("G21 X0 Y0 Z5")
+        self.assertFalse(report.ok)
+
+    def test_profile_validator_requires_unit_declaration(self):
+        from src.cam.machine_profile import build_profile_validator
+        from pathlib import Path
+        import json
+        root = Path(__file__).resolve().parents[2]
+        profile = json.loads((root / "profiles/mocnc-uno-estlcam-1.0.0.json").read_text())
+        profile["units"] = {"linear": "mm", "feed": "mm/min"}
+        profile["travel"] = {
+            "X": {"minimum": 0, "maximum": 100},
+            "Y": {"minimum": 0, "maximum": 100},
+            "Z": {"minimum": -20, "maximum": 20},
+        }
+        profile["maximum_feed"] = 500
+        validator = build_profile_validator(profile)
+        self.assertFalse(validator.validate("G00 X0 Y0 Z5").ok)
+        self.assertTrue(validator.validate("G21\nG00 X0 Y0 Z5").ok)
+
     def test_rejects_implicit_modal_motion(self):
         report = self.validator.validate("G00 X0 Y0 Z5\nX10 Y10")
         self.assertFalse(report.ok)
