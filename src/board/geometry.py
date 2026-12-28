@@ -286,11 +286,20 @@ def load_board_definition(path: str | Path) -> BoardDefinition:
             ))
         except (TypeError, ValueError) as error:
             raise ValueError(f"Invalid rocker_profile: {error}") from error
+    perimeter_samples = data.get("perimeter_samples", 48)
+    longitudinal_samples = data.get("longitudinal_samples_per_interval", 8)
+    for field_name, value in (
+        ("perimeter_samples", perimeter_samples),
+        ("longitudinal_samples_per_interval", longitudinal_samples),
+    ):
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError(f"{field_name} must be an integer")
+
     return BoardDefinition(
         name=str(data.get("name", "Untitled board")),
         stations=tuple(stations),
-        perimeter_samples=int(data.get("perimeter_samples", 48)),
-        longitudinal_samples_per_interval=int(data.get("longitudinal_samples_per_interval", 8)),
+        perimeter_samples=perimeter_samples,
+        longitudinal_samples_per_interval=longitudinal_samples,
         rocker_profile=rocker_profile,
         rocker_max_deviation_mm=(
             float(data["rocker_max_deviation_mm"])
