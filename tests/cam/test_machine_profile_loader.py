@@ -62,9 +62,9 @@ class MachineProfileLoaderTests(unittest.TestCase):
         }
         configured["maximum_feed"] = 500
         validator = build_profile_validator(configured)
-        report = validator.validate("G00 X0 Y0 Z5\nG01 X10 Y10 Z0 F400")
+        report = validator.validate("G21\nG00 X0 Y0 Z5\nG01 X10 Y10 Z0 F400")
         self.assertTrue(report.ok, report.errors)
-        self.assertFalse(validator.validate("G00 X0 Y0 Z5\nG01 X10 Y10 Z0 F501").ok)
+        self.assertFalse(validator.validate("G21\nG00 X0 Y0 Z5\nG01 X10 Y10 Z0 F501").ok)
 
 
 if __name__ == "__main__":
