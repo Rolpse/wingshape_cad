@@ -163,14 +163,30 @@ function orientation(a,b,c){return (b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x)}
 function onSegment(a,b,p,eps){
  return p.x>=Math.min(a.x,b.x)-eps&&p.x<=Math.max(a.x,b.x)+eps&&p.y>=Math.min(a.y,b.y)-eps&&p.y<=Math.max(a.y,b.y)+eps;
 }
+function orientationRoundoff(a,b,c){
+ const abx=b.x-a.x,aby=b.y-a.y,acx=c.x-a.x,acy=c.y-a.y;
+ return 8*Number.EPSILON*(Math.abs(abx*acy)+Math.abs(aby*acx));
+}
+function coordinateRoundoff(...points){
+ const magnitude=Math.max(0,...points.flatMap(p=>[Math.abs(p.x),Math.abs(p.y)]));
+ return Math.max(1e-12,8*Number.EPSILON*magnitude);
+}
+function oppositeSigns(first,second,firstEps,secondEps){
+ return (first>firstEps&&second< -secondEps)||(first< -firstEps&&second>secondEps);
+}
 function segmentsIntersect(a,b,c,d){
- const scale=Math.max(1,Math.hypot(b.x-a.x,b.y-a.y),Math.hypot(d.x-c.x,d.y-c.y)),eps=1e-8*scale;
+ // Geometric tolerances must not grow with segment length: that creates a
+ // false endpoint halo on long CAD edges. Bound determinant round-off locally
+ // and use only world-coordinate ULP slack for bounding-box contact.
  const o1=orientation(a,b,c),o2=orientation(a,b,d),o3=orientation(c,d,a),o4=orientation(c,d,b);
- if(((o1>eps&&o2< -eps)||(o1< -eps&&o2>eps))&&((o3>eps&&o4< -eps)||(o3< -eps&&o4>eps)))return true;
- if(Math.abs(o1)<=eps&&onSegment(a,b,c,eps))return true;
- if(Math.abs(o2)<=eps&&onSegment(a,b,d,eps))return true;
- if(Math.abs(o3)<=eps&&onSegment(c,d,a,eps))return true;
- if(Math.abs(o4)<=eps&&onSegment(c,d,b,eps))return true;
+ const e1=orientationRoundoff(a,b,c),e2=orientationRoundoff(a,b,d);
+ const e3=orientationRoundoff(c,d,a),e4=orientationRoundoff(c,d,b);
+ const coordinateEps=coordinateRoundoff(a,b,c,d);
+ if(oppositeSigns(o1,o2,e1,e2)&&oppositeSigns(o3,o4,e3,e4))return true;
+ if(Math.abs(o1)<=e1&&onSegment(a,b,c,coordinateEps))return true;
+ if(Math.abs(o2)<=e2&&onSegment(a,b,d,coordinateEps))return true;
+ if(Math.abs(o3)<=e3&&onSegment(c,d,a,coordinateEps))return true;
+ if(Math.abs(o4)<=e4&&onSegment(c,d,b,coordinateEps))return true;
  return false;
 }
 function pointLineDistance(p,a,b){
