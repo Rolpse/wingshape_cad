@@ -232,6 +232,27 @@ class BoardGeometryTests(unittest.TestCase):
                         longitudinal_samples_per_interval=longitudinal,
                     )
 
+    def test_json_sampling_counts_reject_fractional_and_boolean_values(self):
+        default = default_board_definition()
+        base_payload = {
+            "stations": [
+                {"x_mm": station.x_mm, "width_mm": station.width_mm,
+                 "thickness_mm": station.thickness_mm}
+                for station in default.stations
+            ],
+        }
+        invalid_values = (12.5, True)
+        for field in ("perimeter_samples", "longitudinal_samples_per_interval"):
+            for value in invalid_values:
+                with self.subTest(field=field, value=value):
+                    payload = dict(base_payload)
+                    payload[field] = value
+                    with tempfile.TemporaryDirectory() as directory:
+                        path = Path(directory) / "board.json"
+                        path.write_text(json.dumps(payload), encoding="utf-8")
+                        with self.assertRaisesRegex(ValueError, f"{field} must be an integer"):
+                            load_board_definition(path)
+
     def test_invalid_station_order_rejected(self):
         with self.assertRaises(ValueError):
             BoardDefinition("bad", (
