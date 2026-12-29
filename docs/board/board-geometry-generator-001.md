@@ -111,3 +111,11 @@ The JSON loader validates `perimeter_samples` and
 `int()`: Python treats booleans as integers, and coercion would otherwise
 silently turn `12.5` into `12` or `true` into `1`. Invalid values fail
 with a field-specific `ValueError` at the input boundary.
+
+
+## Longitudinal sample-count validation
+
+`LongitudinalProfile.sample(count)` requires a genuine integer count of at
+least two. Fractional values, integral floats, booleans and non-integer values
+are rejected at the public API boundary instead of failing later inside
+`range()`. The returned sample sequence includes both profile endpoints.
