@@ -443,7 +443,28 @@ def merge_outline_into_shape_document(
     }]
 
     validate_shape_document(result)
-    return migrate_document_0_1_to_0_2(result)
+    migrated = migrate_document_0_1_to_0_2(result)
+
+    # Explicit records exported by newer outline editors take precedence over
+    # conservative geometric inference. Keep the legacy path unchanged when
+    # the field is absent, and translate references using the same stable IDs
+    # assigned above rather than relying on anchor-array positions.
+    if "mirror_constraints" in outline_document:
+        from src.domain.editor_mirror_constraints import apply_editor_mirror_constraints
+
+        editor_anchor_ids = {
+            raw["id"]: "outline-anchor-" + str(
+                uuid.uuid5(uuid.NAMESPACE_URL, "surfwing-outline:" + raw["id"])
+            )
+            for raw in raw_anchors
+        }
+        migrated = apply_editor_mirror_constraints(
+            migrated,
+            outline_document["mirror_constraints"],
+            editor_anchor_ids,
+            outline_curve_id,
+        )
+    return migrated
 
 
 def main() -> None:
