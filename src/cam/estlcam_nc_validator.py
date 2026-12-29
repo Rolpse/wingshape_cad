@@ -189,6 +189,11 @@ class EstlcamNCValidator:
             if self.require_unit_declaration and declared_unit is None:
                 report.errors.append(f"line {line_no}: explicit G20 or G21 unit declaration is required before motion")
                 continue
+            # A configured feed ceiling is meaningful only when every cutting
+            # move supplies its own feed. Do not inherit an unknown modal F.
+            if g in ("1", "01") and self.maximum_feed is not None and "F" not in words:
+                report.errors.append(f"line {line_no}: explicit feed F is required for G01 with a configured maximum feed")
+                continue
             axes = [axis for axis in ("X", "Y", "Z") if axis in words]
             if not axes:
                 report.errors.append(f"line {line_no}: motion requires at least one XYZ coordinate")
