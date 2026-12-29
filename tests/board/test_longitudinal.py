@@ -253,8 +253,22 @@ class LongitudinalProfileTests(unittest.TestCase):
             profile.adaptive_sample(0.001, max_depth=0)
 
     def test_rejects_invalid_sample_count(self):
-        with self.assertRaisesRegex(ValueError, "At least two"):
-            self.profile().sample(1)
+        profile = self.profile()
+        for count in (1, 0, -3):
+            with self.subTest(count=count), self.assertRaisesRegex(ValueError, "At least two"):
+                profile.sample(count)
+
+    def test_sample_count_must_be_integer_not_boolean(self):
+        profile = self.profile()
+        for count in (2.5, 2.0, True, False, "10"):
+            with self.subTest(count=count), self.assertRaisesRegex(ValueError, "count must be an integer"):
+                profile.sample(count)
+
+    def test_sample_accepts_integer_count_and_preserves_endpoints(self):
+        samples = self.profile().sample(7)
+        self.assertEqual(len(samples), 7)
+        self.assertEqual(samples[0][0], -800.0)
+        self.assertEqual(samples[-1][0], 800.0)
 
 
 if __name__ == "__main__":
