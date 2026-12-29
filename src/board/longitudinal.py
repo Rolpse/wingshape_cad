@@ -328,6 +328,8 @@ class LongitudinalProfile:
 
     def sample(self, count: int) -> tuple[tuple[float, float], ...]:
         """Return evenly spaced (x_mm, z_mm) samples including both endpoints."""
+        if isinstance(count, bool) or not isinstance(count, int):
+            raise ValueError("count must be an integer")
         if count < 2:
             raise ValueError("At least two samples are required")
         span = self.end_x_mm - self.start_x_mm
