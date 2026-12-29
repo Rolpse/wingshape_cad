@@ -518,3 +518,41 @@ test('adaptive Bezier flattening fails closed when max depth cannot meet toleran
     /maximale Tiefe.*geometrische Toleranz/
   );
 });
+
+test('repeated alternating mirrored anchor drags preserve exact pair geometry without camera motion', () => {
+  const app = createHarness();
+  const anchors = app.model().anchors;
+  const initialViewBox = app.svg.attributes.viewBox;
+
+  function dragAnchor(index, dx, dy, pointerId) {
+    const start = app.clientPoint(anchors[index]);
+    app.listeners.pointerdown({
+      target: {closest: () => ({dataset: {type: 'anchor', i: String(index)}})},
+      clientX: start.x, clientY: start.y, pointerId
+    });
+    app.listeners.pointermove({clientX: start.x + dx, clientY: start.y + dy});
+    app.listeners.pointerup();
+    assert.equal(app.svg.attributes.viewBox, initialViewBox, 'control-point editing must not move the camera');
+  }
+
+  for (let step = 0; step < 100; step++) {
+    dragAnchor(1, 0.13, -0.07, step * 2 + 1);
+    assert.equal(anchors[5].x, -anchors[1].x);
+    assert.equal(anchors[5].y, anchors[1].y);
+    assert.equal(anchors[5].ix, -anchors[1].ox);
+    assert.equal(anchors[5].iy, anchors[1].oy);
+    assert.equal(anchors[5].ox, -anchors[1].ix);
+    assert.equal(anchors[5].oy, anchors[1].iy);
+
+    dragAnchor(5, -0.11, 0.09, step * 2 + 2);
+    assert.equal(anchors[1].x, -anchors[5].x);
+    assert.equal(anchors[1].y, anchors[5].y);
+    assert.equal(anchors[1].ix, -anchors[5].ox);
+    assert.equal(anchors[1].iy, anchors[5].oy);
+    assert.equal(anchors[1].ox, -anchors[5].ix);
+    assert.equal(anchors[1].oy, anchors[5].iy);
+  }
+
+  assertSymmetric(anchors);
+  assert.equal(app.validate().valid, true, app.validate().reason);
+});
