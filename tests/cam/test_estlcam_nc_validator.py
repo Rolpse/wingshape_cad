@@ -106,6 +106,26 @@ class EstlcamNCValidatorTests(unittest.TestCase):
         self.assertFalse(report.ok)
         self.assertTrue(any("outside configured range" in e for e in report.errors))
 
+    def test_profile_bounded_linear_move_requires_explicit_feed(self):
+        from src.cam.machine_profile import build_profile_validator
+        from pathlib import Path
+        import json
+        root = Path(__file__).resolve().parents[2]
+        profile = json.loads((root / "profiles/mocnc-uno-estlcam-1.0.0.json").read_text())
+        profile["units"] = {"linear": "mm", "feed": "mm/min"}
+        profile["travel"] = {
+            "X": {"minimum": 0, "maximum": 100},
+            "Y": {"minimum": 0, "maximum": 100},
+            "Z": {"minimum": -20, "maximum": 20},
+        }
+        profile["maximum_feed"] = 500
+        validator = build_profile_validator(profile)
+        report = validator.validate("G21\nG00 X0 Y0 Z5\nG01 X10 Y10 Z0")
+        self.assertFalse(report.ok)
+        self.assertTrue(any("explicit feed F is required" in error for error in report.errors))
+        accepted = validator.validate("G21\nG00 X0 Y0 Z5\nG01 X10 Y10 Z0 F400")
+        self.assertTrue(accepted.ok, accepted.errors)
+
     def test_rejects_zero_or_negative_feed(self):
         for feed in ("F0", "F-1"):
             with self.subTest(feed=feed):
