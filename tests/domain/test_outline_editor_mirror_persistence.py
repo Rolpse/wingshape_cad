@@ -59,5 +59,45 @@ class OutlineEditorMirrorPersistenceTests(unittest.TestCase):
         ))
 
 
+    def test_adapter_preserves_explicit_editor_constraint_ids(self):
+        import uuid
+
+        outline = symmetric_outline()
+        outline["mirror_constraints"] = [{
+            "id": "browser-constraint-2026-01",
+            "enabled": True,
+            "revision": 4,
+            "axis": {"type": "board_centerline_y0"},
+            "centerline_anchor_ids": ["nose", "tail"],
+            "anchor_pairs": [{
+                "id": "browser-pair-2026-01",
+                "left_anchor_id": "port",
+                "right_anchor_id": "starboard",
+            }],
+        }]
+
+        document = merge_outline_into_shape_document(
+            outline, copy.deepcopy(TEMPLATE)
+        )
+        constraint = document["mirror_constraints"][0]
+        self.assertEqual(constraint["id"], "browser-constraint-2026-01")
+        self.assertEqual(constraint["revision"], 4)
+        self.assertEqual(
+            constraint["anchor_pairs"][0]["id"], "browser-pair-2026-01"
+        )
+        expected_ids = {
+            anchor_id: "outline-anchor-" + str(
+                uuid.uuid5(uuid.NAMESPACE_URL, "surfwing-outline:" + anchor_id)
+            )
+            for anchor_id in ("nose", "tail")
+        }
+        self.assertEqual(
+            constraint["centerline_anchor_ids"],
+            [expected_ids["nose"], expected_ids["tail"]],
+        )
+        loaded = loads_document(dumps_document(document))
+        self.assertEqual(loaded["mirror_constraints"], document["mirror_constraints"])
+
+
 if __name__ == "__main__":
     unittest.main()
