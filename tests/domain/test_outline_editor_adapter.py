@@ -8,7 +8,7 @@ from pathlib import Path
 
 from src.domain.outline_editor_adapter import merge_outline_into_shape_document, _segments_intersect, _check_collinear_outline, _check_nondegenerate_outline
 from src.board.document_loft import generate_board_mesh_from_document
-from src.domain.shape_document import validate_shape_document
+from src.domain.shape_document import validate_shape_document, dumps_document, loads_document
 
 ROOT = Path(__file__).resolve().parents[2]
 TEMPLATE = json.loads((ROOT / "examples/domain/wingfoil-board-0.1.json").read_text(encoding="utf-8"))
