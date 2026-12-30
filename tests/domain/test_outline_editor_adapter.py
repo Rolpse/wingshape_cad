@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import uuid
 from pathlib import Path
 
 from src.domain.outline_editor_adapter import merge_outline_into_shape_document, _segments_intersect, _check_collinear_outline, _check_nondegenerate_outline
