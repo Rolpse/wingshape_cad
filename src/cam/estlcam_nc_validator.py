@@ -50,7 +50,8 @@ class EstlcamNCValidator:
                  axis_limits: Mapping[str, AxisLimit] | None = None,
                  maximum_feed: float | None = None,
                  allow_arcs: bool = False, allow_spindle_words: bool = False,
-                 require_unit_declaration: bool = False) -> None:
+                 require_unit_declaration: bool = False,
+                 require_coordinate_mode: bool = False) -> None:
         if expected_unit not in (None, "mm", "inch"):
             raise ValueError("expected_unit must be 'mm', 'inch', or None")
         self.expected_unit = expected_unit
@@ -61,6 +62,7 @@ class EstlcamNCValidator:
         self.allow_arcs = allow_arcs
         self.allow_spindle_words = allow_spindle_words
         self.require_unit_declaration = require_unit_declaration
+        self.require_coordinate_mode = require_coordinate_mode
 
     @staticmethod
     def _parse_finite_number(token: str) -> float:
@@ -104,6 +106,7 @@ class EstlcamNCValidator:
         report = ValidationReport()
         position: dict[str, float] = {}
         declared_unit: str | None = None
+        coordinate_mode: str | None = None
         motion_started = False
         if not program.strip():
             report.errors.append("NC program is empty")
@@ -180,6 +183,12 @@ class EstlcamNCValidator:
                     continue
                 declared_unit = declared
                 continue
+            if g in ("90", "91"):
+                if set(words) - {"G", "N"}:
+                    report.errors.append(f"line {line_no}: G90/G91 coordinate-mode declaration must not contain motion or parameter words")
+                    continue
+                coordinate_mode = "absolute" if g == "90" else "incremental"
+                continue
             if g not in _SUPPORTED_MOTION:
                 if g in ("2", "02", "3", "03") and self.allow_arcs:
                     report.errors.append(f"line {line_no}: arcs are not implemented by this validator yet")
@@ -188,6 +197,9 @@ class EstlcamNCValidator:
                 continue
             if self.require_unit_declaration and declared_unit is None:
                 report.errors.append(f"line {line_no}: explicit G20 or G21 unit declaration is required before motion")
+                continue
+            if self.require_coordinate_mode and coordinate_mode is None:
+                report.errors.append(f"line {line_no}: explicit G90 or G91 coordinate-mode declaration is required before motion")
                 continue
             # A configured feed ceiling is meaningful only when every cutting
             # move supplies its own feed. Do not inherit an unknown modal F.
@@ -204,6 +216,11 @@ class EstlcamNCValidator:
                 except ValueError:
                     report.errors.append(f"line {line_no}: {axis} coordinate is not finite and representable")
                     continue
+                if coordinate_mode == "incremental":
+                    if axis not in position:
+                        report.errors.append(f"line {line_no}: cannot resolve incremental {axis} move because current position is unknown")
+                        continue
+                    value = position[axis] + value
                 candidate_position[axis] = value
                 limit = self.axis_limits.get(axis)
                 if limit and not (limit.minimum <= value <= limit.maximum):

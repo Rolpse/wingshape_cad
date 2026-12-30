@@ -112,4 +112,5 @@ def build_profile_validator(profile: dict[str, Any]) -> EstlcamNCValidator:
         allow_arcs=False,
         allow_spindle_words=False,
         require_unit_declaration=True,
+        require_coordinate_mode=True,
     )

@@ -83,9 +83,51 @@ class EstlcamNCValidatorTests(unittest.TestCase):
         self.assertTrue(any("explicit G00 or G01" in e for e in report.errors))
 
     def test_rejects_unknown_g_codes(self):
-        for code in ("G20", "G90", "G91", "G81", "G54"):
+        for code in ("G81", "G54"):
             with self.subTest(code=code):
                 self.assertFalse(self.validator.validate(f"{code} X0").ok)
+
+    def test_supports_absolute_and_incremental_coordinate_modes(self):
+        report = self.validator.validate(
+            "G90\\nG00 X10 Y20 Z5\\nG91\\nG01 X5 Y-2 Z-1 F100"
+        )
+        self.assertTrue(report.ok, report.errors)
+        self.assertEqual(report.final_position, {"X": 15.0, "Y": 18.0, "Z": 4.0})
+
+    def test_incremental_motion_checks_resulting_position_against_limits(self):
+        report = self.validator.validate(
+            "G90\\nG00 X990 Y20 Z5\\nG91\\nG01 X20 Y0 Z0 F100"
+        )
+        self.assertFalse(report.ok)
+        self.assertTrue(any("X=1010" in error for error in report.errors))
+        self.assertEqual(report.final_position, {"X": 990.0, "Y": 20.0, "Z": 5.0})
+
+    def test_rejects_incremental_motion_when_current_axis_position_is_unknown(self):
+        report = self.validator.validate("G91\\nG00 X1 Y0 Z0")
+        self.assertFalse(report.ok)
+        self.assertTrue(any("current position is unknown" in error for error in report.errors))
+        self.assertEqual(report.final_position, {})
+
+    def test_profile_validator_requires_explicit_coordinate_mode(self):
+        from src.cam.machine_profile import build_profile_validator
+        import json
+        root = Path(__file__).resolve().parents[2]
+        profile = json.loads((root / "profiles/mocnc-uno-estlcam-1.0.0.json").read_text())
+        profile["units"] = {"linear": "mm", "feed": "mm/min"}
+        profile["travel"] = {
+            "X": {"minimum": 0, "maximum": 100},
+            "Y": {"minimum": 0, "maximum": 100},
+            "Z": {"minimum": -20, "maximum": 20},
+        }
+        profile["maximum_feed"] = 500
+        validator = build_profile_validator(profile)
+        self.assertFalse(validator.validate("G21\\nG00 X0 Y0 Z5").ok)
+        self.assertTrue(validator.validate("G21\\nG90\\nG00 X0 Y0 Z5").ok)
+
+    def test_rejects_coordinate_mode_command_with_motion_words(self):
+        report = self.validator.validate("G90 X0 Y0 Z5")
+        self.assertFalse(report.ok)
+        self.assertTrue(any("must not contain motion" in error for error in report.errors))
 
     def test_rejects_arcs_in_linear_only_mvp(self):
         self.assertFalse(self.validator.validate("G02 X10 Y10 I5 J0").ok)
