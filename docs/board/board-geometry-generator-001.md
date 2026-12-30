@@ -119,3 +119,15 @@ with a field-specific `ValueError` at the input boundary.
 least two. Fractional values, integral floats, booleans and non-integer values
 are rejected at the public API boundary instead of failing later inside
 `range()`. The returned sample sequence includes both profile endpoints.
+
+
+## Exact single-interval rocker chord diagnostic
+
+`src.board.rocker_diagnostics.rocker_chord_deviation_mm(profile, x0_mm, x1_mm)`
+returns the maximum vertical distance between a Hermite rocker segment and
+the straight chord joining the requested endpoints. The maximum is computed
+from the real roots of the derivative quadratic, not from fixed probes. The
+interval must remain within one stored Hermite segment; callers should split
+at profile knots. The result is in millimetres and is suitable for independent
+checks of an emitted mesh ring interval. It is a one-dimensional centreline
+metric, not a 3D surface or Hausdorff error certificate.
