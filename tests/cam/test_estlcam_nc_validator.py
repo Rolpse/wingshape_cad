@@ -89,21 +89,21 @@ class EstlcamNCValidatorTests(unittest.TestCase):
 
     def test_supports_absolute_and_incremental_coordinate_modes(self):
         report = self.validator.validate(
-            "G90\\nG00 X10 Y20 Z5\\nG91\\nG01 X5 Y-2 Z-1 F100"
+            "G90\nG00 X10 Y20 Z5\nG91\nG01 X5 Y-2 Z-1 F100"
         )
         self.assertTrue(report.ok, report.errors)
         self.assertEqual(report.final_position, {"X": 15.0, "Y": 18.0, "Z": 4.0})
 
     def test_incremental_motion_checks_resulting_position_against_limits(self):
         report = self.validator.validate(
-            "G90\\nG00 X990 Y20 Z5\\nG91\\nG01 X20 Y0 Z0 F100"
+            "G90\nG00 X990 Y20 Z5\nG91\nG01 X20 Y0 Z0 F100"
         )
         self.assertFalse(report.ok)
         self.assertTrue(any("X=1010" in error for error in report.errors))
         self.assertEqual(report.final_position, {"X": 990.0, "Y": 20.0, "Z": 5.0})
 
     def test_rejects_incremental_motion_when_current_axis_position_is_unknown(self):
-        report = self.validator.validate("G91\\nG00 X1 Y0 Z0")
+        report = self.validator.validate("G91\nG00 X1 Y0 Z0")
         self.assertFalse(report.ok)
         self.assertTrue(any("current position is unknown" in error for error in report.errors))
         self.assertEqual(report.final_position, {})
@@ -121,8 +121,8 @@ class EstlcamNCValidatorTests(unittest.TestCase):
         }
         profile["maximum_feed"] = 500
         validator = build_profile_validator(profile)
-        self.assertFalse(validator.validate("G21\\nG00 X0 Y0 Z5").ok)
-        self.assertTrue(validator.validate("G21\\nG90\\nG00 X0 Y0 Z5").ok)
+        self.assertFalse(validator.validate("G21\nG00 X0 Y0 Z5").ok)
+        self.assertTrue(validator.validate("G21\nG90\nG00 X0 Y0 Z5").ok)
 
     def test_rejects_coordinate_mode_command_with_motion_words(self):
         report = self.validator.validate("G90 X0 Y0 Z5")
