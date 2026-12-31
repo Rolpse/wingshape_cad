@@ -1,13 +1,13 @@
-"""Exact rocker-to-chord deviation diagnostics.
+"""Exact rocker-to-mesh chord deviation diagnostics.
 
-The metric is the maximum vertical difference between a Hermite rocker segment
-and the straight chord joining two X positions. It is exact for the cubic
-segment up to floating-point rounding; intervals may not cross a stored knot.
+The metrics are vertical centreline errors in millimetres. They quantify the
+rocker component only, not transverse interpolation or the complete 3D surface.
 """
 from __future__ import annotations
 
 import math
 
+from src.board.geometry import BoardMesh
 from src.board.longitudinal import LongitudinalProfile
 
 
@@ -65,3 +65,59 @@ def rocker_chord_deviation_mm(
     if not math.isfinite(deviation):
         raise ValueError("chord deviation is not finite")
     return deviation
+
+
+def mesh_rocker_chord_deviation_mm(
+    profile: LongitudinalProfile, mesh: BoardMesh, perimeter_samples: int
+) -> float:
+    """Return the maximum rocker chord error across consecutive mesh rings.
+
+    The mesh must use the board generator's ring layout: all ring vertices are
+    contiguous, each ring has perimeter_samples vertices, and the final two
+    vertices are nose/tail cap centres. Intervals are split at profile knots so
+    each exact cubic-Hermite diagnostic remains within one segment.
+
+    This measures only the vertical rocker centreline contribution. It does
+    not bound baseline station interpolation, transverse section error, rail
+    shape error, or the full 3D Hausdorff distance.
+    """
+    if not isinstance(profile, LongitudinalProfile):
+        raise ValueError("profile must be a LongitudinalProfile")
+    if not isinstance(mesh, BoardMesh):
+        raise ValueError("mesh must be a BoardMesh")
+    if (isinstance(perimeter_samples, bool)
+            or not isinstance(perimeter_samples, int)
+            or perimeter_samples < 3):
+        raise ValueError("perimeter_samples must be an integer >= 3")
+
+    ring_vertex_count = len(mesh.vertices) - 2
+    if ring_vertex_count < 2 * perimeter_samples or ring_vertex_count % perimeter_samples:
+        raise ValueError("mesh vertex layout does not contain complete longitudinal rings")
+
+    ring_count = ring_vertex_count // perimeter_samples
+    ring_x: list[float] = []
+    for ring_index in range(ring_count):
+        start = ring_index * perimeter_samples
+        x_values = [mesh.vertices[start + offset][0] for offset in range(perimeter_samples)]
+        if not all(math.isfinite(x) for x in x_values):
+            raise ValueError("mesh ring X coordinates must be finite")
+        x_mm = x_values[0]
+        if any(x != x_mm for x in x_values[1:]):
+            raise ValueError("all vertices in a mesh ring must share one X coordinate")
+        if x_mm < profile.start_x_mm or x_mm > profile.end_x_mm:
+            raise ValueError("mesh ring lies outside the rocker profile domain")
+        if ring_x and x_mm <= ring_x[-1]:
+            raise ValueError("mesh ring X coordinates must be strictly increasing")
+        ring_x.append(x_mm)
+
+    maximum = 0.0
+    knots = tuple(point.x_mm for point in profile.points[1:-1])
+    for x0_mm, x1_mm in zip(ring_x, ring_x[1:]):
+        interval = [x0_mm]
+        interval.extend(knot for knot in knots if x0_mm < knot < x1_mm)
+        interval.append(x1_mm)
+        for left_mm, right_mm in zip(interval, interval[1:]):
+            maximum = max(
+                maximum, rocker_chord_deviation_mm(profile, left_mm, right_mm)
+            )
+    return maximum
