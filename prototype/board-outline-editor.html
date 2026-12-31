@@ -142,6 +142,12 @@ function refreshMirrorConstraintsAfterTopologyEdit(){
  next[0].revision=(prior&&Number.isInteger(prior.revision)&&prior.revision>=0?prior.revision:0)+1;
  model.mirror_constraints=next;
 }
+function touchMirrorConstraintRevision(){
+ if(!Array.isArray(model.mirror_constraints)||model.mirror_constraints.length!==1)return;
+ const record=model.mirror_constraints[0];
+ if(!record||!Number.isInteger(record.revision)||record.revision<0)throw new Error('Mirror-Constraint besitzt eine ungültige Revision.');
+ record.revision+=1;
+}
 function validateImportedMirrorConstraints(records,anchors){
  if(!Array.isArray(records)||records.length!==1)throw new Error('mirror_constraints muss genau einen aktiven Outline-Constraint enthalten.');
  const record=records[0],mid=anchors.length/2;
@@ -442,7 +448,7 @@ svg.addEventListener('pointermove',evt=>{
  }
  drag.last=now;draw();
 });
-svg.addEventListener('pointerup',()=>{drag=null});
+svg.addEventListener('pointerup',()=>{if(drag&&drag.type!=='pan')touchMirrorConstraintRevision();drag=null;draw()});
 svg.addEventListener('pointercancel',()=>{drag=null});
 svg.addEventListener('wheel',evt=>{
  if(evt.preventDefault)evt.preventDefault();
@@ -465,7 +471,7 @@ document.getElementById('applyCoords').onclick=()=>{
  const inChanged=values[2]!==a.ix||values[3]!==a.iy,outChanged=values[4]!==a.ox||values[5]!==a.oy;
  a.x=isCenter?0:values[0];a.y=values[1];a.ix=values[2];a.iy=values[3];a.ox=values[4];a.oy=values[5];
  if(!isCenter)downgradeIfBroken(a);
- syncSymmetryAt(selected,isCenter&&inChanged&&!outChanged?'in':'out');
+ syncSymmetryAt(selected,isCenter&&inChanged&&!outChanged?'in':'out');touchMirrorConstraintRevision();
  feedbackEl.textContent='Koordinaten übernommen. Die Gegenseite wurde automatisch gespiegelt.'+(isCenter?' Der Anker bleibt auf der Mittellinie x = 0 mm.':'')+(oldMode!==a.mode?' Der Kontinuitätsmodus wurde auf Corner gesetzt, weil die Griffe nicht mehr zur bisherigen Bedingung passen.':'');draw();
 };
 svg.addEventListener('keydown',evt=>{if(evt.key==='+'||evt.key==='='){zoomBy(1.25);evt.preventDefault()}else if(evt.key==='-'){zoomBy(.8);evt.preventDefault()}else if(evt.key==='0'){fitView();evt.preventDefault()}});
@@ -532,7 +538,7 @@ document.getElementById('del').onclick=()=>{
 };
 
 document.getElementById('mode').onclick=()=>{
- pushUndo();const a=model.anchors[selected],next=a.mode==='corner'?'smooth':a.mode==='smooth'?'symmetric':'corner';setMode(a,next);syncSymmetryAt(selected,'out');
+ pushUndo();const a=model.anchors[selected],next=a.mode==='corner'?'smooth':a.mode==='smooth'?'symmetric':'corner';setMode(a,next);syncSymmetryAt(selected,'out');touchMirrorConstraintRevision();
  feedbackEl.textContent='Kontinuitätsmodus geändert: '+next+'. Die Gegenseite bleibt spiegelgleich.';draw();
 };
 function changeDimensions(){
@@ -544,7 +550,7 @@ function changeDimensions(){
  viewport.x*=sx;viewport.y*=sy;
  if(Number.isFinite(viewport.baseWidth))viewport.baseWidth*=sx;
  if(Number.isFinite(viewport.baseHeight))viewport.baseHeight*=sy;
- model.width_mm=newW;model.length_mm=newL;lengthInput.value=newL;widthInput.value=newW;
+ model.width_mm=newW;model.length_mm=newL;touchMirrorConstraintRevision();lengthInput.value=newL;widthInput.value=newW;
  feedbackEl.textContent='Geometrie proportional skaliert; alle Anker und Griffe bleiben in mm definiert.';draw();
 }
 lengthInput.onchange=changeDimensions;widthInput.onchange=changeDimensions;
