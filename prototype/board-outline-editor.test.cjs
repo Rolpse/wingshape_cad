@@ -599,3 +599,38 @@ test('browser import rejects stale or incomplete mirror pair references', () => 
     /falsche oder doppelte Anker/
   );
 });
+
+test('mirrored insertion and deletion update persistent pair IDs and revision atomically with undo/redo', () => {
+  const app = createHarness('20');
+  const snapshot = () => JSON.parse(JSON.stringify(app.model().mirror_constraints));
+  const initial = snapshot();
+  assert.equal(initial.length, 1);
+  assert.equal(initial[0].revision, 0);
+  assert.equal(initial[0].anchor_pairs.length, 2);
+
+  app.element('add').onclick();
+  const afterInsert = snapshot();
+  assert.equal(afterInsert[0].revision, 1);
+  assert.equal(afterInsert[0].anchor_pairs.length, 3);
+  const initialPairIds = new Set(initial[0].anchor_pairs.map(pair => pair.id));
+  for (const pair of afterInsert[0].anchor_pairs) {
+    if (initialPairIds.has(pair.id)) assert.ok(initialPairIds.has(pair.id));
+  }
+  assert.equal(afterInsert[0].anchor_pairs.filter(pair => initialPairIds.has(pair.id)).length, 2,
+    'existing pair IDs must survive insertion');
+
+  app.element('del').onclick();
+  const afterDelete = snapshot();
+  assert.equal(afterDelete[0].revision, 2);
+  assert.equal(afterDelete[0].anchor_pairs.length, 2);
+  assert.deepEqual(afterDelete[0].anchor_pairs.map(pair => pair.id).sort(), [...initialPairIds].sort());
+
+  app.element('undo').onclick();
+  assert.deepEqual(snapshot(), afterInsert, 'undo restores geometry and the exact inserted constraint state');
+  app.element('undo').onclick();
+  assert.deepEqual(snapshot(), initial, 'undo restores the original pair IDs and revision');
+  app.element('redo').onclick();
+  assert.deepEqual(snapshot(), afterInsert, 'redo restores the inserted pair record and revision');
+  app.element('redo').onclick();
+  assert.deepEqual(snapshot(), afterDelete, 'redo restores the deleted pair record and revision');
+});
