@@ -97,7 +97,7 @@ class RockerChordDeviationTests(unittest.TestCase):
             vertices=((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (2.0, 0.0, 0.0)),
             faces=(),
         )
-        for perimeter_samples in (True, 2, 3.5):
+        for perimeter_samples in (True, 2, 3.5, 3):
             with self.subTest(perimeter_samples=perimeter_samples):
                 with self.assertRaises(ValueError):
                     mesh_rocker_chord_deviation_mm(
