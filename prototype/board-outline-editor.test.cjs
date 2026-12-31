@@ -556,3 +556,45 @@ test('repeated alternating mirrored anchor drags preserve exact pair geometry wi
   assertSymmetric(anchors);
   assert.equal(app.validate().valid, true, app.validate().reason);
 });
+
+
+test('dragging a Bézier handle changes geometry only, not the camera or anchor identity', () => {
+  const app = createHarness();
+  const anchors = app.model().anchors;
+  const source = anchors[1];
+  const mirrored = anchors[anchors.length - 1];
+  const stableId = source.id;
+  const anchorBefore = { x: source.x, y: source.y };
+  const mirroredAnchorBefore = { x: mirrored.x, y: mirrored.y };
+  const handleBefore = { x: source.ox, y: source.oy };
+  const initialViewBox = app.svg.attributes.viewBox;
+  const start = app.clientPoint({ x: source.ox, y: source.oy });
+
+  app.listeners.pointerdown({
+    target: { closest: () => ({ dataset: { type: 'out', i: '1' } }) },
+    clientX: start.x,
+    clientY: start.y,
+    pointerId: 901
+  });
+  app.listeners.pointermove({
+    clientX: start.x + 12,
+    clientY: start.y - 9
+  });
+  app.listeners.pointerup();
+
+  assert.equal(app.svg.attributes.viewBox, initialViewBox,
+    'editing a Bézier handle must not pan or zoom the camera');
+  assert.equal(source.id, stableId, 'the edited anchor keeps its persistent ID');
+  assert.deepEqual({ x: source.x, y: source.y }, anchorBefore,
+    'handle editing must not move its anchor');
+  assert.deepEqual({ x: mirrored.x, y: mirrored.y }, mirroredAnchorBefore,
+    'handle editing must not move the mirrored anchor position');
+  assert.notDeepEqual({ x: source.ox, y: source.oy }, handleBefore,
+    'the selected outgoing handle must move');
+  assert.equal(mirrored.ix, -source.ox,
+    'the mirrored incoming handle follows the edited outgoing handle');
+  assert.equal(mirrored.iy, source.oy);
+  assert.equal(mirrored.ox, -source.ix,
+    'the mirrored outgoing handle remains paired with the source incoming handle');
+  assert.equal(mirrored.oy, source.iy);
+});
