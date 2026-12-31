@@ -131,3 +131,21 @@ interval must remain within one stored Hermite segment; callers should split
 at profile knots. The result is in millimetres and is suitable for independent
 checks of an emitted mesh ring interval. It is a one-dimensional centreline
 metric, not a 3D surface or Hausdorff error certificate.
+
+
+## Exact rocker-to-mesh ring diagnostic
+
+mesh_rocker_chord_deviation_mm(profile, mesh, perimeter_samples) measures the
+maximum vertical deviation between the analytic rocker and the straight rocker
+chord between every pair of consecutive emitted mesh rings. Each interval is
+split at stored Hermite knots before evaluating the exact cubic extrema, so
+the diagnostic also supports meshes whose ring spacing crosses a profile knot.
+The mesh must retain the board generator's contiguous ring layout and two
+trailing cap-centre vertices.
+
+The result is in millimetres and measures only the rocker centreline
+contribution. It does not certify the full 3D surface, transverse section
+interpolation, rail geometry, or a Hausdorff error. The adaptive-sampling
+regression test compares this measured value against the configured
+rocker_max_deviation_mm on the generated mesh, rather than only asserting
+that adaptive sampling created additional vertices.
