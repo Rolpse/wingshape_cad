@@ -135,6 +135,13 @@ function buildMirrorConstraints(anchors,previous=[]){
   anchor_pairs:pairs
  }];
 }
+function refreshMirrorConstraintsAfterTopologyEdit(){
+ const previous=Array.isArray(model.mirror_constraints)?model.mirror_constraints:[];
+ const next=buildMirrorConstraints(model.anchors,previous);
+ const prior=previous[0];
+ next[0].revision=(prior&&Number.isInteger(prior.revision)&&prior.revision>=0?prior.revision:0)+1;
+ model.mirror_constraints=next;
+}
 function validateImportedMirrorConstraints(records,anchors){
  if(!Array.isArray(records)||records.length!==1)throw new Error('mirror_constraints muss genau einen aktiven Outline-Constraint enthalten.');
  const record=records[0],mid=anchors.length/2;
@@ -475,7 +482,7 @@ document.getElementById('add').onclick=()=>{
  const mirroredSegmentStartOld=(oldCount-(best+1))%oldCount,mirroredSegmentStart=mirroredSegmentStartOld+(mirroredSegmentStartOld>=best+1?1:0);
  const mirrored=anchor(allocateControlPointId(),point(-inserted.x,inserted.y),point(-inserted.ox,inserted.oy),point(-inserted.ix,inserted.iy),inserted.mode);
  model.anchors.splice(mirroredSegmentStart+1,0,mirrored);
- syncSymmetryAt(model.anchors.indexOf(start),'out');syncSymmetryAt(model.anchors.indexOf(end),'in');selected=model.anchors.indexOf(inserted);
+ syncSymmetryAt(model.anchors.indexOf(start),'out');syncSymmetryAt(model.anchors.indexOf(end),'in');selected=model.anchors.indexOf(inserted);refreshMirrorConstraintsAfterTopologyEdit();
  feedbackEl.textContent='Zwei spiegelgleiche Kontrollpunkte eingefügt. Beide Kurvenhälften behalten ihre exakte ursprüngliche Bézier-Form.';draw();
 };
 function controlSpeedBound(p){return 3*Math.max(Math.hypot(p[1].x-p[0].x,p[1].y-p[0].y),Math.hypot(p[2].x-p[1].x,p[2].y-p[1].y),Math.hypot(p[3].x-p[2].x,p[3].y-p[2].y))}
@@ -520,7 +527,7 @@ document.getElementById('del').onclick=()=>{
  if(!fit){feedbackEl.textContent='Löschen abgebrochen: Kurvenanpassung numerisch nicht stabil.';return}
  if(fit.upperBound>tol+1e-8){feedbackEl.textContent='Nicht gelöscht: konservative Abweichungsobergrenze '+fit.upperBound.toFixed(3)+' mm (gemessener Maximalwert '+fit.max.toFixed(3)+' mm) liegt über der Toleranz von '+tol.toFixed(2)+' mm. Toleranz erhöhen oder einen anderen Punkt wählen.';return}
  pushUndo();prev.ox=fit.c1.x;prev.oy=fit.c1.y;next.ix=fit.c2.x;next.iy=fit.c2.y;model.anchors=model.anchors.filter(a=>a!==removed&&a!==mirrorRemoved);
- syncSymmetryAt(model.anchors.indexOf(prev),'out');syncSymmetryAt(model.anchors.indexOf(next),'in');selected=model.anchors.indexOf(prev);
+ syncSymmetryAt(model.anchors.indexOf(prev),'out');syncSymmetryAt(model.anchors.indexOf(next),'in');selected=model.anchors.indexOf(prev);refreshMirrorConstraintsAfterTopologyEdit();
  feedbackEl.textContent='Beide spiegelgleichen Punkte gelöscht. Konservative Abweichungsobergrenze: '+fit.upperBound.toFixed(3)+' mm; RMS: '+fit.rms.toFixed(3)+' mm (Grenze '+tol.toFixed(2)+' mm).';draw();
 };
 
