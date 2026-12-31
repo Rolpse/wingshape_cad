@@ -75,7 +75,7 @@ class EstlcamNCValidatorTests(unittest.TestCase):
         profile["maximum_feed"] = 500
         validator = build_profile_validator(profile)
         self.assertFalse(validator.validate("G00 X0 Y0 Z5").ok)
-        self.assertTrue(validator.validate("G21\nG00 X0 Y0 Z5").ok)
+        self.assertTrue(validator.validate("G21\nG90\nG00 X0 Y0 Z5").ok)
 
     def test_rejects_implicit_modal_motion(self):
         report = self.validator.validate("G00 X0 Y0 Z5\nX10 Y10")
@@ -162,10 +162,10 @@ class EstlcamNCValidatorTests(unittest.TestCase):
         }
         profile["maximum_feed"] = 500
         validator = build_profile_validator(profile)
-        report = validator.validate("G21\nG00 X0 Y0 Z5\nG01 X10 Y10 Z0")
+        report = validator.validate("G21\nG90\nG00 X0 Y0 Z5\nG01 X10 Y10 Z0")
         self.assertFalse(report.ok)
         self.assertTrue(any("explicit feed F is required" in error for error in report.errors))
-        accepted = validator.validate("G21\nG00 X0 Y0 Z5\nG01 X10 Y10 Z0 F400")
+        accepted = validator.validate("G21\nG90\nG00 X0 Y0 Z5\nG01 X10 Y10 Z0 F400")
         self.assertTrue(accepted.ok, accepted.errors)
 
     def test_rejects_zero_or_negative_feed(self):
