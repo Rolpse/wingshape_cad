@@ -634,3 +634,41 @@ test('mirrored insertion and deletion update persistent pair IDs and revision at
   app.element('redo').onclick();
   assert.deepEqual(snapshot(), afterDelete, 'redo restores the deleted pair record and revision');
 });
+
+
+test('mirror constraint revision advances once per geometry edit and is restored by undo/redo', () => {
+  const app = createHarness();
+  const revision = () => app.model().mirror_constraints[0].revision;
+  assert.equal(revision(), 0);
+
+  const anchor = app.model().anchors[1];
+  const start = app.clientPoint(anchor);
+  app.listeners.pointerdown({
+    target: {closest: () => ({dataset: {type: 'anchor', i: '1'}})},
+    clientX: start.x, clientY: start.y, pointerId: 31
+  });
+  app.listeners.pointermove({clientX: start.x + 12, clientY: start.y + 8});
+  app.listeners.pointerup();
+  assert.equal(revision(), 1, 'one drag transaction increments the revision once');
+  app.element('undo').onclick();
+  assert.equal(revision(), 0, 'undo restores the previous constraint revision');
+  app.element('redo').onclick();
+  assert.equal(revision(), 1, 'redo restores the edited constraint revision');
+
+  app.element('length').value = '1610';
+  app.element('length').onchange();
+  assert.equal(revision(), 2, 'dimension scaling increments the revision');
+
+  const selected = app.model().anchors[1];
+  app.element('anchorX').value = String(selected.x + 1);
+  app.element('anchorY').value = String(selected.y);
+  app.element('inX').value = String(selected.ix);
+  app.element('inY').value = String(selected.iy);
+  app.element('outX').value = String(selected.ox);
+  app.element('outY').value = String(selected.oy);
+  app.element('applyCoords').onclick();
+  assert.equal(revision(), 3, 'numeric coordinate edit increments the revision');
+
+  app.element('mode').onclick();
+  assert.equal(revision(), 4, 'continuity-mode edit increments the revision');
+});
