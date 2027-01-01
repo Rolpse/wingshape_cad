@@ -129,6 +129,30 @@ class EstlcamNCValidatorTests(unittest.TestCase):
         self.assertFalse(report.ok)
         self.assertTrue(any("must not contain motion" in error for error in report.errors))
 
+    def test_invalid_coordinate_mode_block_does_not_change_modal_state(self):
+        validator = EstlcamNCValidator(
+            expected_unit="mm", require_unit_declaration=True,
+            require_coordinate_mode=True,
+        )
+        report = validator.validate(
+            "G21\nG90 S12000\nG00 X0 Y0 Z5"
+        )
+        self.assertFalse(report.ok)
+        self.assertTrue(any("spindle word S disabled" in error for error in report.errors))
+        self.assertTrue(any("explicit G90 or G91" in error for error in report.errors))
+
+    def test_invalid_unit_block_does_not_change_modal_state(self):
+        validator = EstlcamNCValidator(
+            expected_unit="mm", require_unit_declaration=True,
+            require_coordinate_mode=True,
+        )
+        report = validator.validate(
+            "G21 F0\nG90\nG00 X0 Y0 Z5"
+        )
+        self.assertFalse(report.ok)
+        self.assertTrue(any("feed F must be finite and > 0" in error for error in report.errors))
+        self.assertTrue(any("explicit G20 or G21" in error for error in report.errors))
+
     def test_rejects_arcs_in_linear_only_mvp(self):
         self.assertFalse(self.validator.validate("G02 X10 Y10 I5 J0").ok)
 
