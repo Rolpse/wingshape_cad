@@ -91,10 +91,10 @@ class RockerChordDeviationTests(unittest.TestCase):
     def test_mesh_diagnostic_includes_both_tip_cap_intervals(self):
         base = default_board_definition()
         profile = LongitudinalProfile((
-            LongitudinalProfilePoint(-800.0, 0.0, 0.08),
+            LongitudinalProfilePoint(-800.0, 0.0, 0.30),
             LongitudinalProfilePoint(-650.0, 18.0, 0.0),
             LongitudinalProfilePoint(650.0, 12.0, 0.0),
-            LongitudinalProfilePoint(800.0, 0.0, -0.07),
+            LongitudinalProfilePoint(800.0, 0.0, -0.30),
         ))
         definition = BoardDefinition(
             base.name, base.stations, perimeter_samples=48,
@@ -107,15 +107,30 @@ class RockerChordDeviationTests(unittest.TestCase):
             for index in range(ring_count)
         ]
         cap_x = (mesh.vertices[-2][0], mesh.vertices[-1][0])
+        interval_x = sorted({
+            cap_x[0], *ring_x, cap_x[1],
+            *(point.x_mm for point in profile.points),
+        })
         expected = max(
+            rocker_chord_deviation_mm(profile, x0, x1)
+            for x0, x1 in zip(interval_x, interval_x[1:])
+        )
+        cap_expected = max(
             rocker_chord_deviation_mm(profile, cap_x[0], ring_x[0]),
             rocker_chord_deviation_mm(profile, ring_x[-1], cap_x[1]),
+        )
+        ring_only_x = sorted({
+            *ring_x, *(point.x_mm for point in profile.points
+                       if ring_x[0] <= point.x_mm <= ring_x[-1]),
+        })
+        ring_only = max(
+            rocker_chord_deviation_mm(profile, x0, x1)
+            for x0, x1 in zip(ring_only_x, ring_only_x[1:])
         )
         measured = mesh_rocker_chord_deviation_mm(
             profile, mesh, definition.perimeter_samples
         )
-        self.assertGreater(expected, 0.0)
-        self.assertGreaterEqual(measured, expected)
+        self.assertGreater(cap_expected, ring_only)
         self.assertAlmostEqual(measured, expected, places=12)
 
     def test_mesh_diagnostic_rejects_invalid_ring_layout_and_sampling(self):
