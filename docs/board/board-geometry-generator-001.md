@@ -133,19 +133,23 @@ checks of an emitted mesh ring interval. It is a one-dimensional centreline
 metric, not a 3D surface or Hausdorff error certificate.
 
 
-## Exact rocker-to-mesh ring diagnostic
+## Exact rocker-to-mesh chord diagnostic, including tip caps
 
-mesh_rocker_chord_deviation_mm(profile, mesh, perimeter_samples) measures the
-maximum vertical deviation between the analytic rocker and the straight rocker
-chord between every pair of consecutive emitted mesh rings. Each interval is
-split at stored Hermite knots before evaluating the exact cubic extrema, so
-the diagnostic also supports meshes whose ring spacing crosses a profile knot.
-The mesh must retain the board generator's contiguous ring layout and two
-trailing cap-centre vertices.
+`mesh_rocker_chord_deviation_mm(profile, mesh, perimeter_samples)` measures
+the maximum vertical deviation between the analytic rocker and the straight
+rocker chord over every consecutive mesh-ring interval **and both tip-cap
+intervals**. The first and last nonzero-width mesh rings are inset from the
+zero-width nose/tail tips; the final two mesh vertices store the cap centres.
+Their X coordinates are included in the longitudinal interval sequence, so
+curvature between a tip and its first/last ring is no longer omitted.
+
+Each interval is split at stored Hermite knots before evaluating exact cubic
+extrema. The function validates finite, ordered cap-centre and ring X
+coordinates and requires both cap centres to bound the ring sequence.
 
 The result is in millimetres and measures only the rocker centreline
 contribution. It does not certify the full 3D surface, transverse section
 interpolation, rail geometry, or a Hausdorff error. The adaptive-sampling
 regression test compares this measured value against the configured
-rocker_max_deviation_mm on the generated mesh, rather than only asserting
+`rocker_max_deviation_mm` on the generated mesh, rather than only asserting
 that adaptive sampling created additional vertices.
