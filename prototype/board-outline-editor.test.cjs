@@ -672,3 +672,30 @@ test('mirror constraint revision advances once per geometry edit and is restored
   app.element('mode').onclick();
   assert.equal(revision(), 4, 'continuity-mode edit increments the revision');
 });
+
+test('cancelled pointer drag rolls back geometry and mirror revision as one transaction', () => {
+  const app = createHarness();
+  const beforeAnchors = JSON.parse(JSON.stringify(app.model().anchors));
+  const beforeConstraints = JSON.parse(JSON.stringify(app.model().mirror_constraints));
+  const anchor = app.model().anchors[1];
+  const start = app.clientPoint(anchor);
+
+  app.listeners.pointerdown({
+    target: {closest: () => ({dataset: {type: 'anchor', i: '1'}})},
+    clientX: start.x, clientY: start.y, pointerId: 44
+  });
+  app.listeners.pointermove({clientX: start.x + 18, clientY: start.y + 9});
+  assert.notDeepEqual(app.model().anchors, beforeAnchors,
+    'the in-progress gesture must have changed the working geometry');
+
+  app.listeners.pointercancel();
+
+  assert.deepEqual(app.model().anchors, beforeAnchors,
+    'pointer cancellation restores the pre-gesture geometry');
+  assert.deepEqual(app.model().mirror_constraints, beforeConstraints,
+    'pointer cancellation restores pair IDs and revision with the geometry');
+  assert.equal(app.element('undo').disabled, true,
+    'a cancelled gesture must not leave a phantom undo entry');
+  assert.equal(app.element('redo').disabled, true,
+    'a cancelled gesture must not create a redo entry');
+});
