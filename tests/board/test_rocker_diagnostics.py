@@ -88,6 +88,36 @@ class RockerChordDeviationTests(unittest.TestCase):
         self.assertTrue(mesh.is_watertight)
         self.assertGreater(mesh.volume_litres, 0.0)
 
+    def test_mesh_diagnostic_includes_both_tip_cap_intervals(self):
+        base = default_board_definition()
+        profile = LongitudinalProfile((
+            LongitudinalProfilePoint(-800.0, 0.0, 0.08),
+            LongitudinalProfilePoint(-650.0, 18.0, 0.0),
+            LongitudinalProfilePoint(650.0, 12.0, 0.0),
+            LongitudinalProfilePoint(800.0, 0.0, -0.07),
+        ))
+        definition = BoardDefinition(
+            base.name, base.stations, perimeter_samples=48,
+            longitudinal_samples_per_interval=2, rocker_profile=profile,
+        )
+        mesh = generate_board_mesh(definition)
+        ring_count = (len(mesh.vertices) - 2) // definition.perimeter_samples
+        ring_x = [
+            mesh.vertices[index * definition.perimeter_samples][0]
+            for index in range(ring_count)
+        ]
+        cap_x = (mesh.vertices[-2][0], mesh.vertices[-1][0])
+        expected = max(
+            rocker_chord_deviation_mm(profile, cap_x[0], ring_x[0]),
+            rocker_chord_deviation_mm(profile, ring_x[-1], cap_x[1]),
+        )
+        measured = mesh_rocker_chord_deviation_mm(
+            profile, mesh, definition.perimeter_samples
+        )
+        self.assertGreater(expected, 0.0)
+        self.assertGreaterEqual(measured, expected)
+        self.assertAlmostEqual(measured, expected, places=12)
+
     def test_mesh_diagnostic_rejects_invalid_ring_layout_and_sampling(self):
         profile = LongitudinalProfile((
             LongitudinalProfilePoint(0.0, 0.0, 0.0),
