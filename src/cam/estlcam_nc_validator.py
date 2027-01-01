@@ -181,11 +181,17 @@ class EstlcamNCValidator:
                 if declared_unit is not None and declared_unit != declared:
                     report.errors.append(f"line {line_no}: conflicting length-unit declarations")
                     continue
+                # Modal state is committed only when the entire block is valid.
+                if len(report.errors) != line_error_count:
+                    continue
                 declared_unit = declared
                 continue
             if g in ("90", "91"):
                 if set(words) - {"G", "N"}:
                     report.errors.append(f"line {line_no}: G90/G91 coordinate-mode declaration must not contain motion or parameter words")
+                    continue
+                # Do not let a malformed block change parser state.
+                if len(report.errors) != line_error_count:
                     continue
                 coordinate_mode = "absolute" if g == "90" else "incremental"
                 continue
