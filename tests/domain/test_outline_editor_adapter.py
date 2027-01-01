@@ -387,6 +387,31 @@ class OutlineEditorAdapterTests(unittest.TestCase):
             _check_nondegenerate_outline(collapsed)
 
 
+    def test_segment_intersection_handles_zero_length_segments_symmetrically(self):
+        # A collapsed segment is a point: it intersects a segment only when
+        # that point lies on the other segment, including exact endpoints.
+        cases = [
+            (((5.0, 0.0), (5.0, 0.0)), ((0.0, 0.0), (10.0, 0.0)), True),
+            (((10.0, 0.0), (10.0, 0.0)), ((0.0, 0.0), (10.0, 0.0)), True),
+            (((5.0, 0.01), (5.0, 0.01)), ((0.0, 0.0), (10.0, 0.0)), False),
+            (((2.0, 3.0), (2.0, 3.0)), ((2.0, 3.0), (2.0, 3.0)), True),
+            (((2.0, 3.0), (2.0, 3.0)), ((2.0, 3.01), (2.0, 3.01)), False),
+        ]
+        for first, second, expected in cases:
+            a, b = first
+            c, d = second
+            variants = (
+                (a, b, c, d),
+                (b, a, c, d),
+                (a, b, d, c),
+                (c, d, a, b),
+                (d, c, b, a),
+            )
+            for variant in variants:
+                with self.subTest(expected=expected, segments=variant):
+                    self.assertIs(_segments_intersect(*variant), expected)
+
+
 
 if __name__ == "__main__":
     unittest.main()
