@@ -449,7 +449,7 @@ svg.addEventListener('pointermove',evt=>{
  drag.last=now;draw();
 });
 svg.addEventListener('pointerup',()=>{if(drag&&drag.type!=='pan')touchMirrorConstraintRevision();drag=null;draw()});
-svg.addEventListener('pointercancel',()=>{drag=null});
+svg.addEventListener('pointercancel',()=>{\n if(drag&&drag.type!=='pan'&&undoStack.length){\n  // A cancelled pointer gesture is not a committed edit: roll geometry and\n  // persistent mirror revision back to the snapshot captured on pointerdown.\n  restoreState(undoStack.pop());redoStack=[];\n }\n drag=null;draw();\n});
 svg.addEventListener('wheel',evt=>{
  if(evt.preventDefault)evt.preventDefault();
  const fixed=svgCoordinates(evt),oldZoom=viewport.zoom,newZoom=Math.max(.25,Math.min(20,oldZoom*Math.exp(-evt.deltaY*.001))),ratio=oldZoom/newZoom;
