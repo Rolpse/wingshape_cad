@@ -70,12 +70,13 @@ def rocker_chord_deviation_mm(
 def mesh_rocker_chord_deviation_mm(
     profile: LongitudinalProfile, mesh: BoardMesh, perimeter_samples: int
 ) -> float:
-    """Return the maximum rocker chord error across consecutive mesh rings.
+    """Return maximum rocker chord error over mesh rings and both tip caps.
 
-    The mesh must use the board generator's ring layout: all ring vertices are
-    contiguous, each ring has perimeter_samples vertices, and the final two
-    vertices are nose/tail cap centres. Intervals are split at profile knots so
-    each exact cubic-Hermite diagnostic remains within one segment.
+    The mesh must use the board generator's layout: contiguous longitudinal
+    rings of perimeter_samples vertices, followed by nose and tail cap centres.
+    The two cap-centre X coordinates are included because the first/last ring
+    is inset from the zero-width board tip. Intervals are split at profile
+    knots so each exact cubic-Hermite diagnostic stays within one segment.
 
     This measures only the vertical rocker centreline contribution. It does
     not bound baseline station interpolation, transverse section error, rail
@@ -110,9 +111,20 @@ def mesh_rocker_chord_deviation_mm(
             raise ValueError("mesh ring X coordinates must be strictly increasing")
         ring_x.append(x_mm)
 
+    cap_x = (mesh.vertices[-2][0], mesh.vertices[-1][0])
+    if not all(math.isfinite(x) for x in cap_x):
+        raise ValueError("mesh cap-centre X coordinates must be finite")
+    if any(x < profile.start_x_mm or x > profile.end_x_mm for x in cap_x):
+        raise ValueError("mesh cap centre lies outside the rocker profile domain")
+    if not (cap_x[0] < ring_x[0] and cap_x[1] > ring_x[-1]):
+        raise ValueError("nose and tail cap centres must bound the longitudinal mesh rings")
+
+    # Include the cap-to-first-ring and last-ring-to-cap spans. Without these
+    # intervals, a narrow but curved rocker near either tip could be omitted.
+    longitudinal_x = [cap_x[0], *ring_x, cap_x[1]]
     maximum = 0.0
     knots = tuple(point.x_mm for point in profile.points[1:-1])
-    for x0_mm, x1_mm in zip(ring_x, ring_x[1:]):
+    for x0_mm, x1_mm in zip(longitudinal_x, longitudinal_x[1:]):
         interval = [x0_mm]
         interval.extend(knot for knot in knots if x0_mm < knot < x1_mm)
         interval.append(x1_mm)
