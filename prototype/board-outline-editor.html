@@ -357,9 +357,9 @@ function setMode(a,newMode){
 svg.addEventListener('pointerdown',evt=>{
  const target=evt.target.closest('[data-type]');
  if(!target){drag={type:'pan',last:svgCoordinates(evt)};svg.setPointerCapture(evt.pointerId);return}
- const cancelState=state(),cancelUndoLength=undoStack.length,cancelRedoStack=redoStack.slice();
+ const cancelState=state(),cancelUndoStack=undoStack.slice(),cancelRedoStack=redoStack.slice();
  selected=Number(target.dataset.i);pushUndo();
- drag={i:selected,type:target.dataset.type,last:svgCoordinates(evt),cancelState,cancelUndoLength,cancelRedoStack};
+ drag={i:selected,type:target.dataset.type,last:svgCoordinates(evt),cancelState,cancelUndoStack,cancelRedoStack};
  svg.setPointerCapture(evt.pointerId);draw();
 });
 svg.addEventListener('pointermove',evt=>{
@@ -387,7 +387,7 @@ svg.addEventListener('pointercancel',()=>{
  if(drag&&drag.type!=='pan'){
   const cancelled=drag;drag=null;
   restoreState(cancelled.cancelState);
-  undoStack.length=cancelled.cancelUndoLength;
+  undoStack=cancelled.cancelUndoStack;
   redoStack=cancelled.cancelRedoStack;
   draw();return;
  }
