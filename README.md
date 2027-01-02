@@ -5,7 +5,7 @@ Engineering working repository for SurfWing CAD, the parametric wingfoil-board a
 ## Scope and development priorities
 
 - Parametric board-shape CAD and editable outline/section curves.
-- Control-point editing: stable anchors, two handles, corner/smooth continuity, insert/delete and undo/redo.
+- Control-point editing: stable anchors, two handles, corner/smooth/symmetric continuity, insert/delete and undo/redo.
 - Scan-to-CAD / reverse engineering: preserve raw scans, register, extract sections, fit editable curves and validate deviations.
 - CAM/CNC workflow for the custom MOCNC, Estlcam and Arduino UNO; fail-closed NC checks and measured machine limits.
 - Foil/board hydrodynamics: hydrostatics, first-order screening, CFD benchmarking and experimental validation.
@@ -62,3 +62,14 @@ Core source, example geometry, test suites and a subset of engineering/quality d
 ## Safety
 
 Generated NC must not be considered machine-approved because it parses or passes static checks. Confirm actual machine configuration, limits, E-stop, tool/stock/fixture setup, simulation and a controlled spindle-off air cut. Obtain operator approval before machining.
+
+
+## Interactive outline editor (integration prototype)
+
+- Standalone editor: `prototype/board-outline-editor.html`.
+- Regression harness: `prototype/board-outline-editor.test.cjs` (Node.js 24).
+- Shape Document v0.1.0 adapter: `src/domain/outline_editor_adapter.py`.
+- Adapter tests: `tests/domain/test_outline_editor_adapter.py`.
+- Engineering notes and known limitations: `docs/engineering/interactive-outline-editor-prototype-001.md`.
+
+The adapter imports an exported planform into a selected Shape Document template and recalculates station widths. It does not rebuild template-derived transverse profiles or rocker/stringer Z values.
