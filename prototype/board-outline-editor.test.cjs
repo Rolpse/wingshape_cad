@@ -598,3 +598,46 @@ test('dragging a Bézier handle changes geometry only, not the camera or anchor 
     'the mirrored outgoing handle remains paired with the source incoming handle');
   assert.equal(mirrored.oy, source.iy);
 });
+
+
+test('cancelled pointer gesture restores geometry and preserves the prior redo branch', () => {
+  const app = createHarness();
+  const cloneAnchors = () => JSON.parse(JSON.stringify(app.model().anchors));
+
+  // Create a committed edit and undo it, leaving a meaningful redo branch.
+  let anchor = app.model().anchors[1];
+  let start = app.clientPoint(anchor);
+  app.listeners.pointerdown({
+    target: {closest: () => ({dataset: {type: 'anchor', i: '1'}})},
+    clientX: start.x, clientY: start.y, pointerId: 71
+  });
+  app.listeners.pointermove({clientX: start.x + 14, clientY: start.y + 6});
+  app.listeners.pointerup();
+  const committedEdit = cloneAnchors();
+  app.element('undo').onclick();
+  const beforeCancelledGesture = cloneAnchors();
+  assert.equal(app.element('redo').disabled, false, 'the earlier edit must be redoable');
+
+  // A later gesture is cancelled after it has changed the working geometry.
+  anchor = app.model().anchors[1];
+  start = app.clientPoint(anchor);
+  app.listeners.pointerdown({
+    target: {closest: () => ({dataset: {type: 'anchor', i: '1'}})},
+    clientX: start.x, clientY: start.y, pointerId: 72
+  });
+  app.listeners.pointermove({clientX: start.x - 19, clientY: start.y + 11});
+  assert.notDeepEqual(cloneAnchors(), beforeCancelledGesture,
+    'the in-progress gesture must have changed the working geometry');
+  app.listeners.pointercancel();
+
+  assert.deepEqual(cloneAnchors(), beforeCancelledGesture,
+    'pointercancel must restore the exact pre-gesture geometry');
+  assert.equal(app.element('redo').disabled, false,
+    'cancelling a gesture must preserve the redo branch that existed before pointerdown');
+  assert.equal(app.element('undo').disabled, true,
+    'cancelling a gesture must not leave a phantom undo entry');
+
+  app.element('redo').onclick();
+  assert.deepEqual(cloneAnchors(), committedEdit,
+    'the previously committed edit must remain redoable after cancellation');
+});
