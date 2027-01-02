@@ -108,6 +108,19 @@ class EstlcamNCValidatorTests(unittest.TestCase):
         self.assertTrue(any("current position is unknown" in error for error in report.errors))
         self.assertEqual(report.final_position, {})
 
+    def test_rejects_incremental_position_overflow_without_advancing_state(self):
+        validator = EstlcamNCValidator(
+            expected_unit="mm", require_unit_declaration=True,
+            require_coordinate_mode=True,
+        )
+        report = validator.validate(
+            "G21\nG90\nG00 X1.7e308\nG91\nG01 X1.7e308 F1"
+        )
+        self.assertFalse(report.ok)
+        self.assertTrue(any("resolved X position overflows" in error for error in report.errors))
+        self.assertEqual(report.final_position, {"X": 1.7e308})
+        self.assertEqual(report.motion_lines, 1)
+
     def test_profile_validator_requires_explicit_coordinate_mode(self):
         from src.cam.machine_profile import build_profile_validator
         import json
