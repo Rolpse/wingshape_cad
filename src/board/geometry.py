@@ -118,6 +118,25 @@ class BoardMesh:
     def is_watertight(self) -> bool:
         return bool(self.faces) and all(count == 2 for count in self.edge_use_counts().values())
 
+    @property
+    def degenerate_face_indices(self) -> tuple[int, ...]:
+        """Return indices of triangles with exactly zero geometric area.
+
+        Coordinates are millimetres. This is an exact floating-point zero-area
+        diagnostic, not a near-degeneracy or mesh-quality tolerance test.
+        """
+        degenerate: list[int] = []
+        for face_index, (a, b, c) in enumerate(self.faces):
+            p, q, r = self.vertices[a], self.vertices[b], self.vertices[c]
+            ux, uy, uz = q[0] - p[0], q[1] - p[1], q[2] - p[2]
+            vx, vy, vz = r[0] - p[0], r[1] - p[1], r[2] - p[2]
+            cross_x = uy * vz - uz * vy
+            cross_y = uz * vx - ux * vz
+            cross_z = ux * vy - uy * vx
+            if cross_x == 0.0 and cross_y == 0.0 and cross_z == 0.0:
+                degenerate.append(face_index)
+        return tuple(degenerate)
+
     def write_obj(self, path: str | Path) -> None:
         path = Path(path)
         with path.open("w", encoding="utf-8", newline="\n") as stream:
