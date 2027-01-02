@@ -6,7 +6,7 @@ from pathlib import Path
 
 from src.board.longitudinal import LongitudinalProfile, LongitudinalProfilePoint
 from src.board.geometry import (
-    BoardDefinition, BoardStation, default_board_definition, generate_board_mesh, load_board_definition,
+    BoardDefinition, BoardMesh, BoardStation, default_board_definition, generate_board_mesh, load_board_definition,
 )
 
 
@@ -340,6 +340,22 @@ class BoardGeometryTests(unittest.TestCase):
         self.assertLessEqual(measured_error, tolerance + 1e-9)
         self.assertTrue(mesh.is_watertight)
         self.assertGreater(mesh.volume_litres, 0.0)
+
+    def test_mesh_reports_exact_zero_area_triangles(self):
+        mesh = BoardMesh(
+            vertices=(
+                (0.0, 0.0, 0.0),
+                (1.0, 0.0, 0.0),
+                (2.0, 0.0, 0.0),  # collinear with the first two vertices
+                (0.0, 1.0, 0.0),
+            ),
+            faces=((0, 1, 2), (0, 1, 3), (0, 0, 3)),
+        )
+        self.assertEqual(mesh.degenerate_face_indices, (0, 2))
+
+    def test_generated_default_mesh_has_no_exact_zero_area_triangles(self):
+        mesh = generate_board_mesh(default_board_definition())
+        self.assertEqual(mesh.degenerate_face_indices, ())
 
 if __name__ == "__main__":
     unittest.main()
