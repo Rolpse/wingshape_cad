@@ -641,3 +641,28 @@ test('cancelled pointer gesture restores geometry and preserves the prior redo b
   assert.deepEqual(cloneAnchors(), committedEdit,
     'the previously committed edit must remain redoable after cancellation');
 });
+
+
+test('pointer cancellation restores the complete capped undo history without dropping its oldest entry', () => {
+  const app = createHarness();
+  vm.runInContext(
+    "undoStack=Array.from({length:100},(_,i)=>'history-'+i);redoStack=['redo-sentinel'];",
+    app.context
+  );
+  const undoBefore = Array.from(vm.runInContext('undoStack', app.context));
+  const redoBefore = Array.from(vm.runInContext('redoStack', app.context));
+  const anchor = app.model().anchors[1];
+  const start = app.clientPoint(anchor);
+
+  app.listeners.pointerdown({
+    target: {closest: () => ({dataset: {type: 'anchor', i: '1'}})},
+    clientX: start.x, clientY: start.y, pointerId: 73
+  });
+  app.listeners.pointermove({clientX: start.x + 8, clientY: start.y - 5});
+  app.listeners.pointercancel();
+
+  assert.deepEqual(Array.from(vm.runInContext('undoStack', app.context)), undoBefore,
+    'rollback must restore all undo entries even when pushUndo would evict the oldest capped entry');
+  assert.deepEqual(Array.from(vm.runInContext('redoStack', app.context)), redoBefore,
+    'rollback must restore the complete redo branch');
+});
