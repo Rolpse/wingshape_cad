@@ -190,3 +190,27 @@ The section kernel is accepted only when all tests below pass:
 - Keep planform width and longitudinal bottom reference owned by the board geometry model.
 - Mesh generation must consume evaluated deck/bottom section curves and retain the existing watertightness, positive-volume and export checks.
 - This is a design contract. Implementation, GUI editing, STEP/B-rep support and manufacturing qualification remain separate work items.
+
+
+## Adaptive longitudinal section refinement
+
+`generate_section_loft_mesh` accepts the optional `section_max_deviation_mm`
+argument. When supplied, it refines longitudinal intervals by comparing the
+analytic section obtained from `interpolate_cross_section` at each interval
+midpoint with the linear 3D chord between the interval endpoint samples. The
+maximum vertical deck/bottom difference is evaluated on the generator's shared
+normalized lateral sample grid. Both deck and bottom use the same inserted X
+stations.
+
+This is a deterministic midpoint refinement criterion, not a certified
+continuous-surface error bound. It controls only the sampled vertical section
+deviation; it does not certify between-lateral-sample curvature, rail shape,
+normal deviation, or a global Hausdorff distance. Without the option, the
+existing linear interpolation of evaluated surface samples is preserved.
+
+
+## Analytic transverse slope evaluation
+
+`TransverseProfile.derivative(u)` returns the analytic derivative of the profile offset with respect to normalized lateral coordinate u. Since u is dimensionless, its numeric unit is mm per unit-u. The implementation covers flat, V, single-concave, double-concave, dome and standing-area profiles. At the V-profile keel cusp, the documented convention returns the symmetric subgradient 0; a one-sided tangent is obtained by evaluating on the relevant side. The derivative is intended to support rail/section tangent diagnostics; it does not yet impose G1/G2 continuity between independently defined deck, rail and bottom patches.
+
+Regression tests compare analytic derivatives with central finite differences away from piecewise breakpoints and verify odd derivative parity for symmetric profiles. These tests validate the derivative formulas, not rail continuity of a complete loft.
