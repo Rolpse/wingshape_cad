@@ -1,0 +1,81 @@
+name: Mistral CAD agent
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: mistral-cad-agent
+  cancel-in-progress: false
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Generate bounded patch
+        env:
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+        run: python tools/mistral_agent.py generate
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cad-patch
+          path: agent.patch
+          retention-days: 2
+  test:
+    needs: generate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: cad-patch
+      - name: Validate and apply
+        run: |
+          python tools/mistral_agent.py validate
+          git apply agent.patch
+      - name: Test
+        run: |
+          python -m pip install jsonschema
+          python -m unittest discover -v
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: cad-patch
+      - name: Publish for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.repository.default_branch }}
+        run: |
+          python tools/mistral_agent.py validate
+          git apply agent.patch
+          git config user.name "mistral-cad-agent"
+          git config user.email "mistral-cad-agent@users.noreply.github.com"
+          BRANCH="agent/mistral-${GITHUB_RUN_ID}"
+          git switch -c "$BRANCH"
+          git add -- src/board tests/board
+          git commit -m "Mistral: incremental CAD integration"
+          git push origin "$BRANCH"
+          gh pr create --base "$BASE" --head "$BRANCH" --title "Mistral CAD agent: incremental integration" --body "Automated proposal. Unit tests passed in isolated job. Review geometry and code before merging." --draft
