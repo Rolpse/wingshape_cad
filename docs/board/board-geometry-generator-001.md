@@ -153,3 +153,14 @@ interpolation, rail geometry, or a Hausdorff error. The adaptive-sampling
 regression test compares this measured value against the configured
 `rocker_max_deviation_mm` on the generated mesh, rather than only asserting
 that adaptive sampling created additional vertices.
+
+## Exact zero-area triangle diagnostic
+
+`BoardMesh.degenerate_face_indices` returns the face indices whose
+triangle cross product is exactly zero in floating-point arithmetic. This
+detects repeated-vertex and collinear triangles without relying on a visual
+inspection. An empty tuple means no exact zero-area faces were found.
+
+This is deliberately not a near-degeneracy threshold: small but nonzero
+triangles are not classified as degenerate, and the diagnostic does not certify
+aspect ratio, minimum feature size, self-intersection, or numerical conditioning.
