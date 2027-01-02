@@ -227,6 +227,9 @@ class EstlcamNCValidator:
                         report.errors.append(f"line {line_no}: cannot resolve incremental {axis} move because current position is unknown")
                         continue
                     value = position[axis] + value
+                    if not math.isfinite(value):
+                        report.errors.append(f"line {line_no}: resolved {axis} position overflows floating-point range")
+                        continue
                 candidate_position[axis] = value
                 limit = self.axis_limits.get(axis)
                 if limit and not (limit.minimum <= value <= limit.maximum):
