@@ -20,6 +20,7 @@ Open `prototype/board-outline-editor.html` in a modern browser. It is a standalo
 - Exterior dimensions are calculated from the cubic Bézier extrema (derivative roots), not only anchor points. The starter profile is calibrated to an actual 1600 × 520 mm outside envelope.
 - A preliminary integrity check rejects non-finite coordinates, adjacent coincident anchors and sampled self-intersections. The JSON export is disabled while the outline is invalid.
 - Undo/redo, JSON import/export (mm), and start-geometry reset are available.
+- A cancelled anchor/handle pointer gesture restores the complete pre-gesture geometry and selection, removes the provisional undo entry, and restores the redo branch that existed before pointer-down. Blank-canvas pan cancellation only ends navigation; it does not roll back the viewport.
 
 ## Automated regression tests
 
