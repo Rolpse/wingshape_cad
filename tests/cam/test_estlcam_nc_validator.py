@@ -113,12 +113,13 @@ class EstlcamNCValidatorTests(unittest.TestCase):
             expected_unit="mm", require_unit_declaration=True,
             require_coordinate_mode=True,
         )
+        huge_finite = "1" + "0" * 308
         report = validator.validate(
-            "G21\nG90\nG00 X1.7e308\nG91\nG01 X1.7e308 F1"
+            f"G21\nG90\nG00 X{huge_finite}\nG91\nG01 X{huge_finite} F1"
         )
         self.assertFalse(report.ok)
         self.assertTrue(any("resolved X position overflows" in error for error in report.errors))
-        self.assertEqual(report.final_position, {"X": 1.7e308})
+        self.assertEqual(report.final_position, {"X": 1e308})
         self.assertEqual(report.motion_lines, 1)
 
     def test_profile_validator_requires_explicit_coordinate_mode(self):
