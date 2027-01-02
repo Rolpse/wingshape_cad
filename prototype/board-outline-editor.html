@@ -357,8 +357,9 @@ function setMode(a,newMode){
 svg.addEventListener('pointerdown',evt=>{
  const target=evt.target.closest('[data-type]');
  if(!target){drag={type:'pan',last:svgCoordinates(evt)};svg.setPointerCapture(evt.pointerId);return}
+ const cancelState=state(),cancelUndoLength=undoStack.length,cancelRedoStack=redoStack.slice();
  selected=Number(target.dataset.i);pushUndo();
- drag={i:selected,type:target.dataset.type,last:svgCoordinates(evt)};
+ drag={i:selected,type:target.dataset.type,last:svgCoordinates(evt),cancelState,cancelUndoLength,cancelRedoStack};
  svg.setPointerCapture(evt.pointerId);draw();
 });
 svg.addEventListener('pointermove',evt=>{
@@ -382,7 +383,16 @@ svg.addEventListener('pointermove',evt=>{
  drag.last=now;draw();
 });
 svg.addEventListener('pointerup',()=>{drag=null});
-svg.addEventListener('pointercancel',()=>{drag=null});
+svg.addEventListener('pointercancel',()=>{
+ if(drag&&drag.type!=='pan'){
+  const cancelled=drag;drag=null;
+  restoreState(cancelled.cancelState);
+  undoStack.length=cancelled.cancelUndoLength;
+  redoStack=cancelled.cancelRedoStack;
+  draw();return;
+ }
+ drag=null;
+});
 svg.addEventListener('wheel',evt=>{
  if(evt.preventDefault)evt.preventDefault();
  const fixed=svgCoordinates(evt),oldZoom=viewport.zoom,newZoom=Math.max(.25,Math.min(20,oldZoom*Math.exp(-evt.deltaY*.001))),ratio=oldZoom/newZoom;
