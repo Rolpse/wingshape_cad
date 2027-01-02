@@ -2,9 +2,9 @@ name: Python tests
 
 on:
   push:
-    branches: [main, "feature/**", "automation/**"]
+    branches: [main, "feature/**", "automation/**", "work/**"]
   pull_request:
-    branches: [main]
+    branches: [main, "automation/**"]
 
 jobs:
   unittest:
